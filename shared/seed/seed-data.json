@@ -1,0 +1,1108 @@
+{
+  "_meta": {
+    "description": "Book Worm seed data (tracker T-1.5). Used by the backend seeders (T-4.5) and the frontend mocks (Phase 3).",
+    "version": 1,
+    "references": "Rows reference each other by slug or code, not by id. Seeders create UUIDs and resolve the references.",
+    "sources": "Books with \"source\": \"wireframe\" are copied from design/screens (BRD Assumption 4). Books with \"source\": \"generated\" were added so every sidebar category has at least one book.",
+    "relativeDates": "Order dates use placedDaysAgo (days before the seed runs), so the 48-hour cancel window and 'this month' stay valid whenever you seed.",
+    "passwords": "DEV ONLY. No passwords are stored here: each user's passwordEnv names the .env variable that holds it (see .env.example). The seeder hashes it with bcrypt.",
+    "covers": "coverFrontUrl / coverBackUrl and author photoUrl are paths under backend/uploads, served by the backend at /uploads (the API returns full URLs). The 9 wireframe front covers, the Joy of Minimalism back cover and Daniel Reed's photo are cropped from design/screens; every other cover and writer portrait is original flat artwork drawn in the same style.",
+    "pricing": "Order amounts are pre-computed with the BRD §17.1 defaults: tax 12%, free delivery above ₹499 else ₹40, 1 gift point per ₹100 of the total.",
+    "catalogs": "Book visibility by role (FR-CAT-05). \"books\": \"all\" takes every book except excludeBooks. echoes-of-andromeda is members-only (customer and admin), so guests do not see it."
+  },
+
+  "roles": [
+    { "code": "guest", "name": "Guest" },
+    { "code": "customer", "name": "Customer" },
+    { "code": "admin", "name": "Administrator" }
+  ],
+
+  "bookFormats": [
+    { "code": "paperback", "name": "Paperback", "isDigital": false },
+    { "code": "hardcover", "name": "Hardcover", "isDigital": false },
+    { "code": "ebook", "name": "eBook", "isDigital": true }
+  ],
+
+  "languages": [
+    { "code": "en", "name": "English" },
+    { "code": "hi", "name": "Hindi" }
+  ],
+
+  "categories": [
+    {
+      "slug": "fiction",
+      "name": "Fiction",
+      "parent": null,
+      "sortOrder": 0,
+      "showInSidebar": false
+    },
+    {
+      "slug": "non-fiction",
+      "name": "Non-Fiction",
+      "parent": null,
+      "sortOrder": 0,
+      "showInSidebar": false
+    },
+
+    {
+      "slug": "romance",
+      "name": "Romance",
+      "parent": "fiction",
+      "sortOrder": 1,
+      "showInSidebar": true
+    },
+    {
+      "slug": "mystery",
+      "name": "Mystery",
+      "parent": "fiction",
+      "sortOrder": 2,
+      "showInSidebar": true
+    },
+    {
+      "slug": "science-fiction",
+      "name": "Science Fiction",
+      "parent": "fiction",
+      "sortOrder": 3,
+      "showInSidebar": true
+    },
+    {
+      "slug": "fantasy",
+      "name": "Fantasy",
+      "parent": "fiction",
+      "sortOrder": 4,
+      "showInSidebar": true
+    },
+    {
+      "slug": "historical",
+      "name": "Historical",
+      "parent": "fiction",
+      "sortOrder": 5,
+      "showInSidebar": true
+    },
+    {
+      "slug": "biography",
+      "name": "Biography",
+      "parent": "non-fiction",
+      "sortOrder": 6,
+      "showInSidebar": true
+    },
+    {
+      "slug": "self-help",
+      "name": "Self-help",
+      "parent": "non-fiction",
+      "sortOrder": 7,
+      "showInSidebar": true
+    },
+    {
+      "slug": "memoir",
+      "name": "Memoir",
+      "parent": "non-fiction",
+      "sortOrder": 8,
+      "showInSidebar": true
+    },
+    {
+      "slug": "travel",
+      "name": "Travel",
+      "parent": "non-fiction",
+      "sortOrder": 9,
+      "showInSidebar": true
+    },
+    {
+      "slug": "cooking",
+      "name": "Cooking",
+      "parent": "non-fiction",
+      "sortOrder": 10,
+      "showInSidebar": true
+    },
+    {
+      "slug": "childrens",
+      "name": "Children's",
+      "parent": "fiction",
+      "sortOrder": 11,
+      "showInSidebar": true
+    },
+    {
+      "slug": "young-adult",
+      "name": "Young Adult",
+      "parent": "fiction",
+      "sortOrder": 12,
+      "showInSidebar": true
+    },
+    {
+      "slug": "comics-graphic-novels",
+      "name": "Comics & Graphic Novels",
+      "parent": "fiction",
+      "sortOrder": 13,
+      "showInSidebar": true
+    },
+    {
+      "slug": "poetry",
+      "name": "Poetry",
+      "parent": "fiction",
+      "sortOrder": 14,
+      "showInSidebar": true
+    },
+    {
+      "slug": "drama",
+      "name": "Drama",
+      "parent": "fiction",
+      "sortOrder": 15,
+      "showInSidebar": true
+    },
+    {
+      "slug": "science",
+      "name": "Science",
+      "parent": "non-fiction",
+      "sortOrder": 16,
+      "showInSidebar": true
+    },
+    {
+      "slug": "philosophy",
+      "name": "Philosophy",
+      "parent": "non-fiction",
+      "sortOrder": 17,
+      "showInSidebar": true
+    },
+    {
+      "slug": "religion",
+      "name": "Religion",
+      "parent": "non-fiction",
+      "sortOrder": 18,
+      "showInSidebar": true
+    },
+    {
+      "slug": "language-learning",
+      "name": "Language Learning",
+      "parent": "non-fiction",
+      "sortOrder": 19,
+      "showInSidebar": true
+    },
+
+    {
+      "slug": "thriller",
+      "name": "Thriller",
+      "parent": "fiction",
+      "sortOrder": 20,
+      "showInSidebar": false
+    },
+    {
+      "slug": "horror",
+      "name": "Horror",
+      "parent": "fiction",
+      "sortOrder": 21,
+      "showInSidebar": false
+    }
+  ],
+
+  "publishers": [
+    { "slug": "abc-publishers", "name": "ABC Publishers", "website": null },
+    { "slug": "northwind-press", "name": "Northwind Press", "website": null },
+    { "slug": "lighthouse-books", "name": "Lighthouse Books", "website": null },
+    { "slug": "peacock-prints", "name": "Peacock Prints", "website": null }
+  ],
+
+  "authors": [
+    {
+      "slug": "daniel-reed",
+      "name": "Daniel Reed",
+      "bio": "Daniel Reed is a writer, minimalist, and productivity coach based in San Francisco. With a passion for intentional living, Daniel has dedicated his career to helping individuals simplify their lives — one habit, one space, and one thought at a time. He is the author of The Joy of Minimalism, an acclaimed guide to decluttering both physically and mentally. His other works include Less, But Better and The Focus Reset, which have helped thousands rethink consumerism, prioritize what truly matters, and build sustainable systems for personal growth.",
+      "photoUrl": "/uploads/authors/daniel-reed.jpg"
+    },
+    {
+      "slug": "arjun-patel",
+      "name": "Arjun Patel",
+      "bio": "Arjun Patel writes practical guides on focus, habits and deep work.",
+      "photoUrl": "/uploads/authors/arjun-patel.jpg"
+    },
+    {
+      "slug": "raj-patel",
+      "name": "Raj Patel",
+      "bio": "Raj Patel is a teacher and learning coach who writes about how people master new skills.",
+      "photoUrl": "/uploads/authors/raj-patel.jpg"
+    },
+    {
+      "slug": "james-wright",
+      "name": "James Wright",
+      "bio": "James Wright helps readers set clear goals and follow through on them.",
+      "photoUrl": "/uploads/authors/james-wright.jpg"
+    },
+    {
+      "slug": "james-adams",
+      "name": "James Adams",
+      "bio": "James Adams writes dark, atmospheric thrillers.",
+      "photoUrl": "/uploads/authors/james-adams.jpg"
+    },
+    {
+      "slug": "jessica-martin",
+      "name": "Jessica Martin",
+      "bio": "Jessica Martin writes romance and poetry about love, loss and second chances.",
+      "photoUrl": "/uploads/authors/jessica-martin.jpg"
+    },
+    {
+      "slug": "laura-mitchell",
+      "name": "Laura Mitchell",
+      "bio": "Laura Mitchell writes science fiction about space and the people who explore it.",
+      "photoUrl": "/uploads/authors/laura-mitchell.jpg"
+    },
+    {
+      "slug": "clara-nelson",
+      "name": "Clara Nelson",
+      "bio": "Clara Nelson writes chilling mysteries set in quiet places.",
+      "photoUrl": "/uploads/authors/clara-nelson.jpg"
+    },
+    {
+      "slug": "emily-parker",
+      "name": "Emily Parker",
+      "bio": "Emily Parker writes warm stories for children and young adults.",
+      "photoUrl": "/uploads/authors/emily-parker.jpg"
+    },
+    {
+      "slug": "meera-iyer",
+      "name": "Meera Iyer",
+      "bio": "Meera Iyer writes detective fiction set in South India.",
+      "photoUrl": "/uploads/authors/meera-iyer.jpg"
+    },
+    {
+      "slug": "rohan-kapoor",
+      "name": "Rohan Kapoor",
+      "bio": "Rohan Kapoor writes fantasy novels and illustrated comics.",
+      "photoUrl": "/uploads/authors/rohan-kapoor.jpg"
+    },
+    {
+      "slug": "vikram-rao",
+      "name": "Vikram Rao",
+      "bio": "Vikram Rao writes about history and popular science.",
+      "photoUrl": "/uploads/authors/vikram-rao.jpg"
+    },
+    {
+      "slug": "ananya-bose",
+      "name": "Ananya Bose",
+      "bio": "Ananya Bose writes biographies and personal essays.",
+      "photoUrl": "/uploads/authors/ananya-bose.jpg"
+    },
+    {
+      "slug": "kabir-sethi",
+      "name": "Kabir Sethi",
+      "bio": "Kabir Sethi is a travel writer who has crossed India by road and rail.",
+      "photoUrl": "/uploads/authors/kabir-sethi.jpg"
+    },
+    {
+      "slug": "nisha-rao",
+      "name": "Nisha Rao",
+      "bio": "Nisha Rao is a chef and language teacher.",
+      "photoUrl": "/uploads/authors/nisha-rao.jpg"
+    },
+    {
+      "slug": "sara-thomas",
+      "name": "Sara Thomas",
+      "bio": "Sara Thomas writes about world religions and spiritual practice.",
+      "photoUrl": "/uploads/authors/sara-thomas.jpg"
+    }
+  ],
+
+  "books": [
+    {
+      "slug": "the-art-of-focus",
+      "source": "wireframe",
+      "title": "The Art of Focus",
+      "shortDescription": "Practical guide to mastering focus & boosting productivity every day.",
+      "description": "A practical guide to mastering focus and boosting productivity every day, with simple routines you can start right away.",
+      "isbn": null,
+      "author": "arjun-patel",
+      "publisher": "abc-publishers",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "self-help",
+      "categories": ["non-fiction", "self-help"],
+      "price": "399.00",
+      "stockQty": 50,
+      "coverFrontUrl": "/uploads/covers/the-art-of-focus.jpg",
+      "coverBackUrl": "/uploads/covers/the-art-of-focus-back.jpg",
+      "publishedAt": "2025-03-14",
+      "copiesSold": 210
+    },
+    {
+      "slug": "the-art-of-learning",
+      "source": "wireframe",
+      "title": "The Art of Learning",
+      "shortDescription": "Master the mindset and methods for effective lifelong learning.",
+      "description": "Master the mindset and methods for effective lifelong learning, from building habits to remembering what you read.",
+      "isbn": null,
+      "author": "raj-patel",
+      "publisher": "abc-publishers",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "self-help",
+      "categories": ["non-fiction", "self-help"],
+      "price": "259.00",
+      "stockQty": 40,
+      "coverFrontUrl": "/uploads/covers/the-art-of-learning.jpg",
+      "coverBackUrl": "/uploads/covers/the-art-of-learning-back.jpg",
+      "publishedAt": "2025-06-02",
+      "copiesSold": 132
+    },
+    {
+      "slug": "the-path-to-success",
+      "source": "wireframe",
+      "title": "The Path to Success",
+      "shortDescription": "A practical guide to achieving goals with clarity and confidence.",
+      "description": "A practical guide to achieving goals with clarity and confidence, one small step at a time.",
+      "isbn": null,
+      "author": "james-wright",
+      "publisher": "northwind-press",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "self-help",
+      "categories": ["non-fiction", "self-help"],
+      "price": "359.00",
+      "stockQty": 35,
+      "coverFrontUrl": "/uploads/covers/the-path-to-success.jpg",
+      "coverBackUrl": "/uploads/covers/the-path-to-success-back.jpg",
+      "publishedAt": "2025-01-20",
+      "copiesSold": 188
+    },
+    {
+      "slug": "the-midnight-hour",
+      "source": "wireframe",
+      "title": "The Midnight Hour",
+      "shortDescription": "Haunting tale of a man's journey & the shadows of a forgotten past.",
+      "description": "A haunting tale of a man's journey and the shadows of a forgotten past that will not let him go.",
+      "isbn": null,
+      "author": "james-adams",
+      "publisher": "lighthouse-books",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "thriller",
+      "categories": ["fiction", "thriller", "horror"],
+      "price": "299.00",
+      "stockQty": 60,
+      "coverFrontUrl": "/uploads/covers/the-midnight-hour.jpg",
+      "coverBackUrl": "/uploads/covers/the-midnight-hour-back.jpg",
+      "publishedAt": "2026-08-10",
+      "copiesSold": 540
+    },
+    {
+      "slug": "beneath-the-stars",
+      "source": "wireframe",
+      "title": "Beneath the Stars",
+      "shortDescription": "A heartwarming tale, where two souls discover who you need.",
+      "description": "A heartwarming romance in which two souls discover who they really need.",
+      "isbn": null,
+      "author": "jessica-martin",
+      "publisher": "lighthouse-books",
+      "format": "hardcover",
+      "language": "en",
+      "primaryCategory": "romance",
+      "categories": ["fiction", "romance", "drama"],
+      "price": "499.00",
+      "stockQty": 25,
+      "coverFrontUrl": "/uploads/covers/beneath-the-stars.jpg",
+      "coverBackUrl": "/uploads/covers/beneath-the-stars-back.jpg",
+      "publishedAt": "2026-07-01",
+      "copiesSold": 495
+    },
+    {
+      "slug": "the-final-frontier",
+      "source": "wireframe",
+      "title": "The Final Frontier",
+      "shortDescription": "A mission to space secrets to change humanity forever.",
+      "description": "A mission to uncover the secrets of space that could change humanity forever.",
+      "isbn": null,
+      "author": "laura-mitchell",
+      "publisher": "northwind-press",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "science-fiction",
+      "categories": ["fiction", "thriller", "science-fiction"],
+      "price": "359.00",
+      "stockQty": 45,
+      "coverFrontUrl": "/uploads/covers/the-final-frontier.jpg",
+      "coverBackUrl": "/uploads/covers/the-final-frontier-back.jpg",
+      "publishedAt": "2026-05-18",
+      "copiesSold": 470
+    },
+    {
+      "slug": "joy-of-minimalism",
+      "source": "wireframe",
+      "title": "Joy of Minimalism",
+      "shortDescription": "Declutter your life to uncover peace, clarity, and joy.",
+      "description": "Discover how less can truly be more. In The Joy of Minimalism, Daniel Reed guides you through practical strategies to declutter your mind, space, and schedule. Whether you're overwhelmed, overcommitted, or just over it — this book offers a calm, mindful approach to building a simpler, more fulfilling life.",
+      "isbn": "978-0-123456-78-9",
+      "author": "daniel-reed",
+      "publisher": "abc-publishers",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "self-help",
+      "categories": ["non-fiction", "self-help"],
+      "price": "149.00",
+      "stockQty": 80,
+      "coverFrontUrl": "/uploads/covers/joy-of-minimalism.jpg",
+      "coverBackUrl": "/uploads/covers/joy-of-minimalism-back.jpg",
+      "publishedAt": "2026-11-28",
+      "copiesSold": 145
+    },
+    {
+      "slug": "the-vanishing-house",
+      "source": "wireframe",
+      "title": "The Vanishing House",
+      "shortDescription": "A chilling mystery unfolds within a house that disappears.",
+      "description": "A chilling mystery unfolds within a house that disappears every night and returns every morning.",
+      "isbn": null,
+      "author": "clara-nelson",
+      "publisher": "peacock-prints",
+      "format": "ebook",
+      "language": "en",
+      "primaryCategory": "horror",
+      "categories": ["fiction", "horror"],
+      "price": "99.00",
+      "stockQty": 0,
+      "coverFrontUrl": "/uploads/covers/the-vanishing-house.jpg",
+      "coverBackUrl": "/uploads/covers/the-vanishing-house-back.jpg",
+      "publishedAt": "2026-11-20",
+      "copiesSold": 64
+    },
+    {
+      "slug": "the-lost-kitten",
+      "source": "wireframe",
+      "title": "The Lost Kitten",
+      "shortDescription": "A heartwarming tale of courage, friendship, and feline adventure.",
+      "description": "A heartwarming tale of courage, friendship, and feline adventure for young readers.",
+      "isbn": null,
+      "author": "emily-parker",
+      "publisher": "peacock-prints",
+      "format": "hardcover",
+      "language": "en",
+      "primaryCategory": "childrens",
+      "categories": ["fiction", "childrens"],
+      "price": "339.00",
+      "stockQty": 30,
+      "coverFrontUrl": "/uploads/covers/the-lost-kitten.jpg",
+      "coverBackUrl": "/uploads/covers/the-lost-kitten-back.jpg",
+      "publishedAt": "2026-11-12",
+      "copiesSold": 58
+    },
+
+    {
+      "slug": "the-silent-witness",
+      "source": "generated",
+      "title": "The Silent Witness",
+      "shortDescription": "A retired inspector, a locked room, and a witness who will not speak.",
+      "description": "When a wealthy collector is found dead in a locked study, a retired inspector must get the only witness to talk.",
+      "isbn": null,
+      "author": "meera-iyer",
+      "publisher": "lighthouse-books",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "mystery",
+      "categories": ["fiction", "mystery"],
+      "price": "279.00",
+      "stockQty": 40,
+      "coverFrontUrl": "/uploads/covers/the-silent-witness.jpg",
+      "coverBackUrl": "/uploads/covers/the-silent-witness-back.jpg",
+      "publishedAt": "2025-09-05",
+      "copiesSold": 96
+    },
+    {
+      "slug": "echoes-of-andromeda",
+      "source": "generated",
+      "title": "Echoes of Andromeda",
+      "shortDescription": "A signal from a distant galaxy turns out to be a warning.",
+      "description": "A deep-space crew decodes a signal from Andromeda and realises it is not a greeting but a warning.",
+      "isbn": null,
+      "author": "laura-mitchell",
+      "publisher": "northwind-press",
+      "format": "hardcover",
+      "language": "en",
+      "primaryCategory": "science-fiction",
+      "categories": ["fiction", "science-fiction"],
+      "price": "329.00",
+      "stockQty": 20,
+      "coverFrontUrl": "/uploads/covers/echoes-of-andromeda.jpg",
+      "coverBackUrl": "/uploads/covers/echoes-of-andromeda-back.jpg",
+      "publishedAt": "2025-11-11",
+      "copiesSold": 120
+    },
+    {
+      "slug": "the-ember-crown",
+      "source": "generated",
+      "title": "The Ember Crown",
+      "shortDescription": "A thief steals a crown that burns anyone unworthy to wear it.",
+      "description": "A street thief steals a crown that burns the unworthy, and finds it does not burn her.",
+      "isbn": null,
+      "author": "rohan-kapoor",
+      "publisher": "peacock-prints",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "fantasy",
+      "categories": ["fiction", "fantasy"],
+      "price": "349.00",
+      "stockQty": 35,
+      "coverFrontUrl": "/uploads/covers/the-ember-crown.jpg",
+      "coverBackUrl": "/uploads/covers/the-ember-crown-back.jpg",
+      "publishedAt": "2026-02-14",
+      "copiesSold": 150
+    },
+    {
+      "slug": "monsoon-empire",
+      "source": "generated",
+      "title": "Monsoon Empire",
+      "shortDescription": "Love and rebellion in a seventeenth-century port city.",
+      "description": "A sweeping historical novel of love and rebellion in a busy seventeenth-century port city.",
+      "isbn": null,
+      "author": "vikram-rao",
+      "publisher": "abc-publishers",
+      "format": "hardcover",
+      "language": "en",
+      "primaryCategory": "historical",
+      "categories": ["fiction", "historical"],
+      "price": "399.00",
+      "stockQty": 15,
+      "coverFrontUrl": "/uploads/covers/monsoon-empire.jpg",
+      "coverBackUrl": "/uploads/covers/monsoon-empire-back.jpg",
+      "publishedAt": "2024-10-01",
+      "copiesSold": 230
+    },
+    {
+      "slug": "a-life-in-letters",
+      "source": "generated",
+      "title": "A Life in Letters",
+      "shortDescription": "The life of a forgotten scientist, told through her letters.",
+      "description": "The life of a forgotten scientist, told through the letters she wrote to her sister over forty years.",
+      "isbn": null,
+      "author": "ananya-bose",
+      "publisher": "northwind-press",
+      "format": "hardcover",
+      "language": "en",
+      "primaryCategory": "biography",
+      "categories": ["non-fiction", "biography"],
+      "price": "449.00",
+      "stockQty": 18,
+      "coverFrontUrl": "/uploads/covers/a-life-in-letters.jpg",
+      "coverBackUrl": "/uploads/covers/a-life-in-letters-back.jpg",
+      "publishedAt": "2025-04-22",
+      "copiesSold": 74
+    },
+    {
+      "slug": "small-rooms-big-skies",
+      "source": "generated",
+      "title": "Small Rooms, Big Skies",
+      "shortDescription": "A memoir of growing up in a one-room home with big dreams.",
+      "description": "A warm memoir about growing up in a one-room home in Kolkata with very big dreams.",
+      "isbn": null,
+      "author": "ananya-bose",
+      "publisher": "lighthouse-books",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "memoir",
+      "categories": ["non-fiction", "memoir"],
+      "price": "299.00",
+      "stockQty": 22,
+      "coverFrontUrl": "/uploads/covers/small-rooms-big-skies.jpg",
+      "coverBackUrl": "/uploads/covers/small-rooms-big-skies-back.jpg",
+      "publishedAt": "2026-01-15",
+      "copiesSold": 66
+    },
+    {
+      "slug": "roads-less-taken",
+      "source": "generated",
+      "title": "Roads Less Taken",
+      "shortDescription": "Ten journeys across India by bus, train and bicycle.",
+      "description": "Ten slow journeys across India by bus, train and bicycle, and the people met along the way.",
+      "isbn": null,
+      "author": "kabir-sethi",
+      "publisher": "peacock-prints",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "travel",
+      "categories": ["non-fiction", "travel"],
+      "price": "319.00",
+      "stockQty": 28,
+      "coverFrontUrl": "/uploads/covers/roads-less-taken.jpg",
+      "coverBackUrl": "/uploads/covers/roads-less-taken-back.jpg",
+      "publishedAt": "2025-12-01",
+      "copiesSold": 88
+    },
+    {
+      "slug": "spice-route-kitchen",
+      "source": "generated",
+      "title": "Spice Route Kitchen",
+      "shortDescription": "Eighty home-style recipes from the old spice trade routes.",
+      "description": "Eighty home-style recipes from the old spice trade routes, with simple steps and everyday ingredients.",
+      "isbn": null,
+      "author": "nisha-rao",
+      "publisher": "abc-publishers",
+      "format": "hardcover",
+      "language": "en",
+      "primaryCategory": "cooking",
+      "categories": ["non-fiction", "cooking"],
+      "price": "499.00",
+      "stockQty": 12,
+      "coverFrontUrl": "/uploads/covers/spice-route-kitchen.jpg",
+      "coverBackUrl": "/uploads/covers/spice-route-kitchen-back.jpg",
+      "publishedAt": "2025-08-08",
+      "copiesSold": 102
+    },
+    {
+      "slug": "summer-of-comets",
+      "source": "generated",
+      "title": "Summer of Comets",
+      "shortDescription": "Three friends, one telescope, and the summer everything changed.",
+      "description": "Three friends, one telescope, and the summer that changed everything between them.",
+      "isbn": null,
+      "author": "emily-parker",
+      "publisher": "peacock-prints",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "young-adult",
+      "categories": ["fiction", "young-adult"],
+      "price": "249.00",
+      "stockQty": 40,
+      "coverFrontUrl": "/uploads/covers/summer-of-comets.jpg",
+      "coverBackUrl": "/uploads/covers/summer-of-comets-back.jpg",
+      "publishedAt": "2026-06-21",
+      "copiesSold": 140
+    },
+    {
+      "slug": "captain-chai",
+      "source": "generated",
+      "title": "Captain Chai",
+      "shortDescription": "A tea-stall owner becomes the city's most unlikely superhero.",
+      "description": "A full-colour graphic novel about a tea-stall owner who becomes the city's most unlikely superhero.",
+      "isbn": null,
+      "author": "rohan-kapoor",
+      "publisher": "peacock-prints",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "comics-graphic-novels",
+      "categories": ["fiction", "comics-graphic-novels"],
+      "price": "199.00",
+      "stockQty": 50,
+      "coverFrontUrl": "/uploads/covers/captain-chai.jpg",
+      "coverBackUrl": "/uploads/covers/captain-chai-back.jpg",
+      "publishedAt": "2026-03-30",
+      "copiesSold": 175
+    },
+    {
+      "slug": "quiet-rivers",
+      "source": "generated",
+      "title": "Quiet Rivers",
+      "shortDescription": "Short poems about home, rain and the people we miss.",
+      "description": "A collection of short poems about home, rain and the people we miss. Written in Hindi.",
+      "isbn": null,
+      "author": "jessica-martin",
+      "publisher": "lighthouse-books",
+      "format": "ebook",
+      "language": "hi",
+      "primaryCategory": "poetry",
+      "categories": ["fiction", "poetry"],
+      "price": "179.00",
+      "stockQty": 0,
+      "coverFrontUrl": "/uploads/covers/quiet-rivers.jpg",
+      "coverBackUrl": "/uploads/covers/quiet-rivers-back.jpg",
+      "publishedAt": "2025-07-07",
+      "copiesSold": 45
+    },
+    {
+      "slug": "the-curious-cosmos",
+      "source": "generated",
+      "title": "The Curious Cosmos",
+      "shortDescription": "Big questions about the universe, answered in plain words.",
+      "description": "Big questions about black holes, time and life on other planets, answered in plain words.",
+      "isbn": null,
+      "author": "vikram-rao",
+      "publisher": "northwind-press",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "science",
+      "categories": ["non-fiction", "science"],
+      "price": "389.00",
+      "stockQty": 26,
+      "coverFrontUrl": "/uploads/covers/the-curious-cosmos.jpg",
+      "coverBackUrl": "/uploads/covers/the-curious-cosmos-back.jpg",
+      "publishedAt": "2025-10-10",
+      "copiesSold": 112
+    },
+    {
+      "slug": "thinking-in-silence",
+      "source": "generated",
+      "title": "Thinking in Silence",
+      "shortDescription": "Short essays on stillness, attention and living with less noise.",
+      "description": "Short essays on stillness, attention and living with less noise, drawing on old and new philosophy.",
+      "isbn": null,
+      "author": "daniel-reed",
+      "publisher": "abc-publishers",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "philosophy",
+      "categories": ["non-fiction", "philosophy"],
+      "price": "269.00",
+      "stockQty": 30,
+      "coverFrontUrl": "/uploads/covers/thinking-in-silence.jpg",
+      "coverBackUrl": "/uploads/covers/thinking-in-silence-back.jpg",
+      "publishedAt": "2025-05-05",
+      "copiesSold": 81
+    },
+    {
+      "slug": "paths-of-faith",
+      "source": "generated",
+      "title": "Paths of Faith",
+      "shortDescription": "A gentle introduction to the world's major religions.",
+      "description": "A gentle, respectful introduction to the beliefs and practices of the world's major religions.",
+      "isbn": null,
+      "author": "sara-thomas",
+      "publisher": "northwind-press",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "religion",
+      "categories": ["non-fiction", "religion"],
+      "price": "299.00",
+      "stockQty": 20,
+      "coverFrontUrl": "/uploads/covers/paths-of-faith.jpg",
+      "coverBackUrl": "/uploads/covers/paths-of-faith-back.jpg",
+      "publishedAt": "2024-12-12",
+      "copiesSold": 59
+    },
+    {
+      "slug": "hindi-in-30-days",
+      "source": "generated",
+      "title": "Hindi in 30 Days",
+      "shortDescription": "Learn to read, write and speak everyday Hindi in a month.",
+      "description": "Thirty short lessons to read, write and speak everyday Hindi, with practice exercises.",
+      "isbn": null,
+      "author": "nisha-rao",
+      "publisher": "abc-publishers",
+      "format": "paperback",
+      "language": "en",
+      "primaryCategory": "language-learning",
+      "categories": ["non-fiction", "language-learning"],
+      "price": "249.00",
+      "stockQty": 45,
+      "coverFrontUrl": "/uploads/covers/hindi-in-30-days.jpg",
+      "coverBackUrl": "/uploads/covers/hindi-in-30-days-back.jpg",
+      "publishedAt": "2026-09-01",
+      "copiesSold": 93
+    }
+  ],
+
+  "mockHomeSections": {
+    "_note": "For frontend mocks only (matches the wireframe). The API computes these sections (BRD FR-CAT-09).",
+    "recommendedForYou": ["the-art-of-focus", "the-art-of-learning", "the-path-to-success"],
+    "bestsellersThisMonth": ["the-midnight-hour", "beneath-the-stars", "the-final-frontier"],
+    "newLaunches": ["joy-of-minimalism", "the-vanishing-house", "the-lost-kitten"]
+  },
+
+  "users": [
+    {
+      "email": "admin@bookworm.local",
+      "passwordEnv": "SEED_ADMIN_PASSWORD",
+      "role": "admin",
+      "firstName": "Store",
+      "lastName": "Admin",
+      "phoneCode": "+91",
+      "phone": "9000000001"
+    },
+    {
+      "email": "john.smith@bookworm.local",
+      "passwordEnv": "SEED_CUSTOMER_PASSWORD",
+      "role": "customer",
+      "firstName": "John",
+      "lastName": "Smith",
+      "phoneCode": "+91",
+      "phone": "9000000002"
+    },
+    {
+      "email": "priya.sharma@bookworm.local",
+      "passwordEnv": "SEED_CUSTOMER_PASSWORD",
+      "role": "customer",
+      "firstName": "Priya",
+      "lastName": "Sharma",
+      "phoneCode": "+91",
+      "phone": "9000000003"
+    },
+    {
+      "email": "aarav.mehta@bookworm.local",
+      "passwordEnv": "SEED_CUSTOMER_PASSWORD",
+      "role": "customer",
+      "firstName": "Aarav",
+      "lastName": "Mehta",
+      "phoneCode": "+91",
+      "phone": "9000000004"
+    }
+  ],
+
+  "addresses": [
+    {
+      "user": "john.smith@bookworm.local",
+      "firstName": "John",
+      "lastName": "Smith",
+      "email": "john.smith@bookworm.local",
+      "phoneCode": "+91",
+      "phone": "9000000002",
+      "line1": "12 MG Road",
+      "line2": "Flat 4B",
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "pin": "560001",
+      "country": "India",
+      "isDefault": true
+    },
+    {
+      "user": "priya.sharma@bookworm.local",
+      "firstName": "Priya",
+      "lastName": "Sharma",
+      "email": "priya.sharma@bookworm.local",
+      "phoneCode": "+91",
+      "phone": "9000000003",
+      "line1": "88 Marine Drive",
+      "line2": null,
+      "city": "Mumbai",
+      "state": "Maharashtra",
+      "pin": "400020",
+      "country": "India",
+      "isDefault": true
+    }
+  ],
+
+  "wallets": [
+    {
+      "user": "john.smith@bookworm.local",
+      "balance": "500.00",
+      "transactions": [
+        { "type": "earn", "points": 109, "order": null, "note": "Welcome bonus" },
+        { "type": "earn", "points": 8, "order": "seed-order-1", "note": "Order reward" },
+        { "type": "earn", "points": 3, "order": "seed-order-2", "note": "Order reward" }
+      ]
+    },
+    {
+      "user": "priya.sharma@bookworm.local",
+      "balance": "0.00",
+      "transactions": [
+        { "type": "earn", "points": 3, "order": "seed-order-3", "note": "Order reward" }
+      ]
+    },
+    { "user": "aarav.mehta@bookworm.local", "balance": "0.00", "transactions": [] },
+    { "user": "admin@bookworm.local", "balance": "0.00", "transactions": [] }
+  ],
+
+  "reviews": [
+    {
+      "book": "joy-of-minimalism",
+      "user": "john.smith@bookworm.local",
+      "rating": 5,
+      "comment": "Simple, calm and practical. I cleared my desk on day one!"
+    },
+    {
+      "book": "joy-of-minimalism",
+      "user": "priya.sharma@bookworm.local",
+      "rating": 5,
+      "comment": "A gentle push to own less and live more. Loved it."
+    },
+    {
+      "book": "joy-of-minimalism",
+      "user": "aarav.mehta@bookworm.local",
+      "rating": 5,
+      "comment": "Short chapters, easy ideas, real results."
+    },
+    {
+      "book": "the-art-of-focus",
+      "user": "john.smith@bookworm.local",
+      "rating": 4,
+      "comment": "Useful tips for deep work. A bit repetitive near the end."
+    },
+    {
+      "book": "the-path-to-success",
+      "user": "john.smith@bookworm.local",
+      "rating": 4,
+      "comment": "Clear goal-setting steps that actually work."
+    },
+    {
+      "book": "the-midnight-hour",
+      "user": "priya.sharma@bookworm.local",
+      "rating": 5,
+      "comment": "Kept me up all night. Spooky and beautifully written."
+    },
+    {
+      "book": "the-final-frontier",
+      "user": "aarav.mehta@bookworm.local",
+      "rating": 4,
+      "comment": "Big ideas and a fast plot. Great weekend read."
+    }
+  ],
+
+  "wishlist": [
+    { "user": "john.smith@bookworm.local", "book": "beneath-the-stars" },
+    { "user": "john.smith@bookworm.local", "book": "the-lost-kitten" },
+    { "user": "priya.sharma@bookworm.local", "book": "the-ember-crown" }
+  ],
+
+  "carts": [
+    {
+      "user": "john.smith@bookworm.local",
+      "coupon": null,
+      "pointsToRedeem": 0,
+      "items": [
+        { "book": "joy-of-minimalism", "quantity": 1 },
+        { "book": "the-path-to-success", "quantity": 1 }
+      ]
+    }
+  ],
+
+  "coupons": [
+    {
+      "code": "WELCOME100",
+      "description": "₹100 off your order of ₹499 or more",
+      "discountType": "flat",
+      "discountValue": "100.00",
+      "maxDiscount": null,
+      "minOrderAmount": "499.00",
+      "validFrom": "2026-01-01T00:00:00Z",
+      "validTo": null,
+      "usageLimit": null,
+      "perUserLimit": 1,
+      "isActive": true
+    },
+    {
+      "code": "READ10",
+      "description": "10% off, up to ₹150",
+      "discountType": "percent",
+      "discountValue": "10.00",
+      "maxDiscount": "150.00",
+      "minOrderAmount": "0.00",
+      "validFrom": "2026-01-01T00:00:00Z",
+      "validTo": null,
+      "usageLimit": null,
+      "perUserLimit": 5,
+      "isActive": true
+    },
+    {
+      "code": "OLDSALE50",
+      "description": "Expired coupon, for testing COUPON_INVALID",
+      "discountType": "flat",
+      "discountValue": "50.00",
+      "maxDiscount": null,
+      "minOrderAmount": "0.00",
+      "validFrom": "2025-01-01T00:00:00Z",
+      "validTo": "2025-12-31T23:59:59Z",
+      "usageLimit": null,
+      "perUserLimit": 1,
+      "isActive": true
+    }
+  ],
+
+  "orders": [
+    {
+      "ref": "seed-order-1",
+      "orderNumber": "BW-SEED-0001",
+      "user": "john.smith@bookworm.local",
+      "status": "delivered",
+      "placedDaysAgo": 20,
+      "address": "john.smith@bookworm.local",
+      "items": [
+        { "book": "the-art-of-focus", "quantity": 1, "unitPrice": "399.00" },
+        { "book": "the-path-to-success", "quantity": 1, "unitPrice": "359.00" }
+      ],
+      "coupon": null,
+      "pricing": {
+        "subtotal": "758.00",
+        "taxRate": "12.00",
+        "taxAmount": "90.96",
+        "deliveryCharge": "0.00",
+        "discountAmount": "0.00",
+        "pointsRedeemed": 0,
+        "pointsValue": "0.00",
+        "totalAmount": "848.96",
+        "pointsEarned": 8
+      },
+      "payment": {
+        "method": "credit_card",
+        "status": "succeeded",
+        "cardBrand": "Visa",
+        "cardLast4": "4242"
+      },
+      "shipment": { "status": "delivered", "carrier": "BlueDart", "trackingNumber": "BD100000001" }
+    },
+    {
+      "ref": "seed-order-2",
+      "orderNumber": "BW-SEED-0002",
+      "user": "john.smith@bookworm.local",
+      "status": "confirmed",
+      "placedDaysAgo": 1,
+      "address": "john.smith@bookworm.local",
+      "items": [{ "book": "the-midnight-hour", "quantity": 1, "unitPrice": "299.00" }],
+      "coupon": null,
+      "pricing": {
+        "subtotal": "299.00",
+        "taxRate": "12.00",
+        "taxAmount": "35.88",
+        "deliveryCharge": "40.00",
+        "discountAmount": "0.00",
+        "pointsRedeemed": 0,
+        "pointsValue": "0.00",
+        "totalAmount": "374.88",
+        "pointsEarned": 3
+      },
+      "payment": { "method": "upi", "status": "succeeded", "upiId": "jo***@okbank" },
+      "shipment": { "status": "pending", "carrier": null, "trackingNumber": null }
+    },
+    {
+      "ref": "seed-order-3",
+      "orderNumber": "BW-SEED-0003",
+      "user": "priya.sharma@bookworm.local",
+      "status": "delivered",
+      "placedDaysAgo": 10,
+      "address": "priya.sharma@bookworm.local",
+      "items": [{ "book": "joy-of-minimalism", "quantity": 2, "unitPrice": "149.00" }],
+      "coupon": "READ10",
+      "pricing": {
+        "subtotal": "298.00",
+        "taxRate": "12.00",
+        "taxAmount": "35.76",
+        "deliveryCharge": "40.00",
+        "discountAmount": "29.80",
+        "pointsRedeemed": 0,
+        "pointsValue": "0.00",
+        "totalAmount": "343.96",
+        "pointsEarned": 3
+      },
+      "payment": { "method": "upi", "status": "succeeded", "upiId": "pr***@okicici" },
+      "shipment": { "status": "delivered", "carrier": "Delhivery", "trackingNumber": "DL200000003" }
+    }
+  ],
+
+  "store": {
+    "slug": "book-worm",
+    "name": "Book Worm",
+    "catalogs": [
+      {
+        "slug": "main",
+        "name": "Main catalog",
+        "visibleTo": ["guest", "customer", "admin"],
+        "books": "all",
+        "excludeBooks": ["echoes-of-andromeda"]
+      },
+      {
+        "slug": "members",
+        "name": "Members' picks",
+        "visibleTo": ["customer", "admin"],
+        "books": ["echoes-of-andromeda"]
+      }
+    ],
+    "policies": [
+      {
+        "type": "cancellation",
+        "title": "Cancellation policy",
+        "content": "You can cancel an order within 48 hours of payment confirmation from My Orders. The full amount is refunded to your original payment method and any gift points used are returned."
+      },
+      {
+        "type": "shipping",
+        "title": "Shipping policy",
+        "content": "Delivery is free on orders above ₹499; otherwise a ₹40 charge applies. Orders usually arrive within 5 days. eBooks are available right after payment."
+      },
+      {
+        "type": "returns",
+        "title": "Returns policy",
+        "content": "Returns are not available yet. Please cancel within 48 hours if you change your mind."
+      }
+    ]
+  }
+}

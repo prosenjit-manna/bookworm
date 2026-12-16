@@ -1,0 +1,241 @@
+/*
+ * Book Worm – design tokens (tracker T-1.4, BRD NFR-03)
+ *
+ * Source: colours sampled from design/screens/*.png. They match IBM Carbon's
+ * dark "g100" theme, so values that were blurred in the screenshots (thin text,
+ * small icons) use the nearest Carbon token. Light theme = Carbon "white".
+ *
+ * Format: Tailwind CSS v4 (CSS-first config). In frontend/src/index.css:
+ *
+ *   @import 'tailwindcss';
+ *   @import './theme.css';      // copy of this file, or a relative path to it
+ *
+ * Theme switch: dark is the default. Set <html data-theme="light"> for light.
+ * Components use semantic utilities only (bg-layer, text-fg, ...), never raw hex,
+ * so both themes work without code changes.
+ *
+ * Spacing: Tailwind's default 4px scale already matches Carbon's spacing scale
+ * (p-0.5 = 2px, p-1 = 4px, p-2 = 8px, p-3 = 12px, p-4 = 16px, p-6 = 24px,
+ * p-8 = 32px, p-10 = 40px, p-12 = 48px), so it is not overridden.
+ */
+
+/* ---------------------------------------------------------------------------
+ * 1. Raw theme values (CSS variables that change per theme)
+ * ------------------------------------------------------------------------ */
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bw-background: #161616; /* page, header, sidebar            (sampled) */
+  --bw-layer: #262626; /* cards, panels, modals, tabs (active)  (sampled) */
+  --bw-layer-hover: #333333; /* sidebar selected / hover          (sampled) */
+  --bw-layer-selected: #393939; /* inactive payment tabs          (sampled) */
+  --bw-field: #393939; /* form inputs on a layer                    (sampled) */
+  --bw-field-on-background: #262626; /* filter bar inputs on the page (sampled) */
+
+  /* Text */
+  --bw-fg: #f4f4f4; /* titles, body                               (Carbon, sampled #f9f9f9) */
+  --bw-fg-secondary: #c6c6c6; /* descriptions, labels           (Carbon, sampled #bbbbbb) */
+  --bw-fg-placeholder: #8d8d8d; /* placeholders, helper text      (Carbon) */
+  --bw-fg-on-primary: #ffffff; /* text on blue buttons */
+  --bw-fg-on-color: #ffffff; /* text on coloured fills: cart badge, generated covers */
+
+  /* Actions */
+  --bw-primary: #0f62fe; /* Add to Cart, Pay Now, Apply, Submit    (sampled) */
+  --bw-primary-hover: #0050e6;
+  --bw-primary-active: #002d9c;
+  --bw-secondary: #6f6f6f; /* Add to Wishlist                     (sampled) */
+  --bw-secondary-hover: #606060;
+  --bw-link: #78a9ff; /* author, publisher, genre links           (Carbon) */
+  --bw-link-hover: #a6c8ff;
+
+  /* Lines & focus */
+  --bw-line: #393939; /* dividers, panel borders */
+  --bw-line-strong: #6f6f6f; /* input underline */
+  --bw-interactive: #4589ff; /* active sidebar item / tab indicator bar */
+  --bw-focus: #ffffff;
+
+  /* Status & accents */
+  --bw-success: #24d14a; /* purchase success check            (sampled ~#00dc28) */
+  --bw-error: #fa4d56; /* cart badge, form errors              (Carbon, sampled ~#f06b78) */
+  --bw-danger: #da1e28; /* destructive buttons (white text ≥ 4.5:1)  (Carbon button-danger) */
+  --bw-danger-hover: #b81921;
+  --bw-rating: #fddc69; /* review stars                        (Carbon yellow-20, sampled) */
+  --bw-illustration: #193855; /* navy backdrop on payment and confirmation (sampled) */
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bw-background: #ffffff;
+  --bw-layer: #f4f4f4;
+  --bw-layer-hover: #e8e8e8;
+  --bw-layer-selected: #e0e0e0;
+  --bw-field: #ffffff;
+  --bw-field-on-background: #f4f4f4;
+
+  --bw-fg: #161616;
+  --bw-fg-secondary: #525252;
+  --bw-fg-placeholder: #a8a8a8;
+  --bw-fg-on-primary: #ffffff;
+  --bw-fg-on-color: #ffffff;
+
+  --bw-primary: #0f62fe;
+  --bw-primary-hover: #0050e6;
+  --bw-primary-active: #002d9c;
+  --bw-secondary: #393939;
+  --bw-secondary-hover: #474747;
+  --bw-link: #0f62fe;
+  --bw-link-hover: #0043ce;
+
+  --bw-line: #e0e0e0;
+  --bw-line-strong: #8d8d8d;
+  --bw-interactive: #0f62fe;
+  --bw-focus: #0f62fe;
+
+  --bw-success: #24a148;
+  --bw-error: #da1e28;
+  --bw-danger: #da1e28;
+  --bw-danger-hover: #b81921;
+  --bw-rating: #f1c21b;
+  --bw-illustration: #193855;
+}
+
+/* ---------------------------------------------------------------------------
+ * 2. Tailwind theme (generates the utilities)
+ *    `inline` makes utilities read the variables above at runtime, so the
+ *    data-theme switch works without rebuilding.
+ * ------------------------------------------------------------------------ */
+
+@theme inline {
+  /* Colours → bg-*, text-*, border-*, ring-*, fill-* ... */
+  --color-background: var(--bw-background);
+  --color-layer: var(--bw-layer);
+  --color-layer-hover: var(--bw-layer-hover);
+  --color-layer-selected: var(--bw-layer-selected);
+  --color-field: var(--bw-field);
+  --color-field-on-background: var(--bw-field-on-background);
+
+  --color-fg: var(--bw-fg);
+  --color-fg-secondary: var(--bw-fg-secondary);
+  --color-fg-placeholder: var(--bw-fg-placeholder);
+  --color-fg-on-primary: var(--bw-fg-on-primary);
+  --color-fg-on-color: var(--bw-fg-on-color);
+
+  --color-primary: var(--bw-primary);
+  --color-primary-hover: var(--bw-primary-hover);
+  --color-primary-active: var(--bw-primary-active);
+  --color-secondary: var(--bw-secondary);
+  --color-secondary-hover: var(--bw-secondary-hover);
+  --color-link: var(--bw-link);
+  --color-link-hover: var(--bw-link-hover);
+
+  --color-line: var(--bw-line);
+  --color-line-strong: var(--bw-line-strong);
+  --color-interactive: var(--bw-interactive);
+  --color-focus: var(--bw-focus);
+
+  --color-success: var(--bw-success);
+  --color-error: var(--bw-error);
+  --color-danger: var(--bw-danger);
+  --color-danger-hover: var(--bw-danger-hover);
+  --color-rating: var(--bw-rating);
+  --color-illustration: var(--bw-illustration);
+}
+
+/* Artwork palettes: the same in both themes, used by illustrations, not by UI chrome. */
+@theme {
+  /* Generated covers for books without an image (Carbon categorical palette) → bg-cover-1..8 */
+  --color-cover-1: #8a3ffc;
+  --color-cover-2: #007d79;
+  --color-cover-3: #d02670;
+  --color-cover-4: #1192e8;
+  --color-cover-5: #b28600;
+  --color-cover-6: #198038;
+  --color-cover-7: #da1e28;
+  --color-cover-8: #6929c4;
+
+  /* Payment / confirmation backdrop illustration (sampled from the wireframes) → fill-art-*, stroke-art-* */
+  --color-art-copper: #9a5a2c;
+  --color-art-red: #b5422e;
+  --color-art-navy: #235476;
+  --color-art-gold: #b08a2e;
+  --color-art-blue: #2b5d80;
+  --color-art-sand: #a89a7c;
+  --color-art-rust: #b5562e;
+}
+
+@theme {
+  /* Typography – IBM Plex Sans (Google Fonts), as in the wireframes */
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+
+  /* Type scale (Carbon productive scale) → text-label, text-body, ... */
+  --text-label: 0.75rem; /* 12px – field labels, helper text, "Delivery by" */
+  --text-label--line-height: 1rem;
+  --text-label--letter-spacing: 0.32px;
+
+  --text-body: 0.875rem; /* 14px – nav links, card text, buttons, inputs */
+  --text-body--line-height: 1.125rem;
+  --text-body--letter-spacing: 0.16px;
+
+  --text-body-lg: 1rem; /* 16px – detail page description, review text */
+  --text-body-lg--line-height: 1.5rem;
+
+  --text-heading-sm: 1.125rem; /* 18px – card book title, card price */
+  --text-heading-sm--line-height: 1.5rem;
+
+  --text-heading: 1.25rem; /* 20px – section titles ("Recommended for You", "Grand Total") */
+  --text-heading--line-height: 1.75rem;
+
+  --text-heading-lg: 1.75rem; /* 28px – detail page book title */
+  --text-heading-lg--line-height: 2.25rem;
+
+  --text-display: 2rem; /* 32px – detail page price (₹149) */
+  --text-display--line-height: 2.5rem;
+
+  /* Weights used in the wireframes */
+  --font-weight-light: 300; /* large titles */
+  --font-weight-normal: 400; /* body */
+  --font-weight-semibold: 600; /* prices, active nav, "Total Amount" */
+
+  /* Corners: the wireframes use square corners (Carbon). Use rounded-none by
+     default; rounded-full only for the cart badge, avatar and success icon. */
+  --radius-control: 0px;
+
+  /* Layout sizes → h-header, w-sidebar, w-cover, ... */
+  --spacing-header: 3rem; /* 48px top bar */
+  --spacing-sidebar: 16rem; /* 256px category sidebar */
+  --spacing-cover: 8rem; /* 128px book cover on cards */
+  --spacing-cover-lg: 18rem; /* 288px book cover on the detail page */
+  --spacing-content: 120rem; /* 1920px max content width (wireframes are full-width up to 1738px) */
+  --spacing-related: 28rem; /* 448px Related Reads column on the detail page */
+
+  /* Motion (Carbon "productive" easing) */
+  --ease-productive: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --default-transition-duration: 110ms;
+  --default-transition-timing-function: var(--ease-productive);
+}
+
+/* ---------------------------------------------------------------------------
+ * 3. Base styles
+ * ------------------------------------------------------------------------ */
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--bw-background);
+    color: var(--bw-fg);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--bw-focus);
+    outline-offset: -2px;
+  }
+
+  ::placeholder {
+    color: var(--bw-fg-placeholder);
+  }
+}

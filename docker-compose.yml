@@ -1,0 +1,33 @@
+# Book Worm – local stack
+# Services are added in later tracker tasks:
+#   db        (PostgreSQL)              -> T-4.2
+#   backend   (Node.js + GraphQL)       -> T-9.2
+#   frontend  (React, served by nginx)  -> T-9.2
+# Values come from .env (copy .env.example to .env).
+# Works with Docker and with Podman (`podman compose`).
+
+name: bookworm
+
+services:
+  db:
+    # Fully qualified name so Podman does not ask which registry to use.
+    image: docker.io/library/postgres:16-alpine
+    container_name: bookworm-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-bookworm}
+      POSTGRES_USER: ${POSTGRES_USER:-bookworm}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example)}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  pgdata:

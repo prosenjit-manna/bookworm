@@ -1,0 +1,18 @@
+{
+  "currency": "INR",
+  "defaultCountry": "India",
+  "defaultPhoneCode": "+91",
+  "timezone": "Asia/Kolkata",
+  "tax": { "ratePercent": 12 },
+  "delivery": { "freeAbove": 499, "charge": 40, "estimateDays": 5 },
+  "giftPoints": { "earnPer": 100, "pointValue": 1, "maxRedeemPercent": 20 },
+  "order": { "cancelWindowHours": 48 },
+  "review": { "maxLength": 100 },
+  "inventory": { "lowStockThreshold": 10 },
+  "auth": { "methods": ["email_password"], "allowRegistration": true },
+  "features": { "storeAdmin": false, "returns": false },
+  "payment": {
+    "skipPayment": true,
+    "gateways": { "paypal": { "enabled": false, "currency": "INR" } }
+  }
+}

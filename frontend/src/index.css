@@ -1,0 +1,9 @@
+@import 'tailwindcss';
+/* Design tokens from T-1.4 (single source of truth). */
+@import '../../design/tokens/theme.css';
+
+@layer base {
+  body {
+    min-height: 100vh;
+  }
+}

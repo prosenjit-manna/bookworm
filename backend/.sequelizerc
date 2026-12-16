@@ -1,0 +1,9 @@
+// sequelize-cli paths (CommonJS). Migrations and seeders are .cjs because this
+// package is an ES module ("type": "module").
+const path = require('node:path');
+
+module.exports = {
+  config: path.resolve(__dirname, 'db', 'config.cjs'),
+  'migrations-path': path.resolve(__dirname, 'db', 'migrations'),
+  'seeders-path': path.resolve(__dirname, 'db', 'seeders'),
+};

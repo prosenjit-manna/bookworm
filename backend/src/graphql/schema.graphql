@@ -1,0 +1,1673 @@
+# =============================================================================
+# Book Worm – GraphQL API schema (SDL)
+#
+# This file is the API contract (BRD Q-09, D-04). It is written from
+# docs/data-model.md and BRD §7. "FR-xxx" tags in descriptions link fields
+# back to the functional requirements.
+#
+# Conventions
+# - Money is a Decimal scalar: a string with 2 decimals in INR, e.g. "508.00".
+#   The backend does all price maths (BRD Q-01); clients only display it.
+# - @auth marks fields that need a logged-in user (and optionally a role).
+#   Guests can call every field without @auth (BR-04).
+#   Roles rank GUEST < CUSTOMER < ADMIN, so admins can also use CUSTOMER fields.
+# - Books follow the user's entitlement (FR-CAT-05): only books in an active catalog
+#   linked to the user's role (GUEST when logged out) appear in lists and counts;
+#   a hidden book asked for by id answers NOT_FOUND.
+# - Lists that can grow are paginated with PageInput and return a *Page type.
+# - Errors use `extensions.code`:
+#     UNAUTHENTICATED, FORBIDDEN, BAD_USER_INPUT, NOT_FOUND,
+#     OUT_OF_STOCK, COUPON_INVALID, POINTS_LIMIT_EXCEEDED, CART_EMPTY,
+#     CANCEL_WINDOW_EXPIRED, ORDER_NOT_PAYABLE, PAYMENT_FAILED, FEATURE_DISABLED,
+#     ORDER_STATUS_INVALID (a fulfilment step that is not the next one, BR-09),
+#     IN_USE (a writer or publisher that books still use cannot be deleted, BR-10)
+#   Plus INTERNAL_SERVER_ERROR (unexpected errors, details hidden) and, until
+#   Phase 5 is complete, NOT_IMPLEMENTED for fields whose resolver is not built yet.
+#   Bad input: BAD_USER_INPUT with extensions.fieldErrors { field: message }.
+# =============================================================================
+
+"Date and time in ISO 8601 with time zone, e.g. 2026-12-10T10:15:00Z."
+scalar DateTime
+
+"Calendar date in ISO 8601, e.g. 2026-12-15."
+scalar Date
+
+"Decimal number sent as a string to avoid float rounding, e.g. \"149.00\"."
+scalar Decimal
+
+"""
+Requires a logged-in user. With `requires`, the user must also have that role.
+Without a valid token the field fails with UNAUTHENTICATED; with the wrong role, FORBIDDEN.
+FR-MEM-05
+"""
+directive @auth(requires: RoleCode = CUSTOMER) on FIELD_DEFINITION
+
+# =============================================================================
+# Enums
+# =============================================================================
+
+enum RoleCode {
+  GUEST
+  CUSTOMER
+  ADMIN
+}
+
+enum AuthMethod {
+  EMAIL_PASSWORD
+}
+
+"Sort options for the catalogue. FR-CAT-08"
+enum BookSort {
+  RELEVANCE
+  PRICE_ASC
+  PRICE_DESC
+  NEWEST
+  BESTSELLING
+  RATING
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAYMENT_FAILED
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  RETURNED
+  REFUNDED
+}
+
+"""
+How a stored payment was made. Choosing a method at checkout comes with the PayPal and
+Razorpay gateways (planned).
+"""
+enum PaymentMethod {
+  CREDIT_CARD
+  DEBIT_CARD
+  UPI
+  "PayPal checkout (T-5.14). Card details stay on PayPal (NFR-06)."
+  PAYPAL
+  "No gateway: the order was confirmed with storeConfig.skipPayment on (T-5.21). No money taken."
+  SKIPPED
+}
+
+enum PaymentStatus {
+  INITIATED
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum ShipmentDirection {
+  FORWARD
+  RETURN
+}
+
+enum ShipmentStatus {
+  PENDING
+  PACKED
+  SHIPPED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum DiscountType {
+  FLAT
+  PERCENT
+}
+
+enum GiftPointTransactionType {
+  EARN
+  REDEEM
+  REVERSAL
+  "Added or removed by an admin; the note holds the reason. FR-ADM-15"
+  ADJUSTMENT
+}
+
+enum PolicyType {
+  CANCELLATION
+  RETURNS
+  SHIPPING
+  PRIVACY
+  TERMS
+}
+
+# =============================================================================
+# Shared
+# =============================================================================
+
+input PageInput {
+  "1-based page number."
+  page: Int = 1
+  "Items per page (max 50)."
+  pageSize: Int = 12
+}
+
+type PageInfo {
+  page: Int!
+  pageSize: Int!
+  totalCount: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+}
+
+type Health {
+  status: String!
+  database: Boolean!
+  time: DateTime!
+}
+
+# =============================================================================
+# Store configuration (BRD §17.1) – public, read-only
+# =============================================================================
+
+type DeliveryConfig {
+  "Orders with a subtotal above this get free delivery. FR-SHP-01"
+  freeAbove: Decimal!
+  "Delivery charge below the threshold."
+  charge: Decimal!
+  "Days added to today for the 'Delivery by' date. FR-SHP-02, BR-02"
+  estimateDays: Int!
+}
+
+type GiftPointsConfig {
+  "₹ spent per point earned."
+  earnPer: Decimal!
+  "₹ value of one point."
+  pointValue: Decimal!
+  "Most of an order total that points can pay, in percent."
+  maxRedeemPercent: Int!
+}
+
+type FeatureFlags {
+  storeAdmin: Boolean!
+  returns: Boolean!
+}
+
+type PayPalConfig {
+  "PayPal checkout is on. While it is off, Pay Now stays disabled. FR-PAY-02"
+  enabled: Boolean!
+  "Currency PayPal charges in (INR, T-5.14.2)."
+  currency: String!
+}
+
+"Online payment gateways (FR-PAY-02..04). The PayPal client ID comes from the frontend env."
+type PaymentGatewaysConfig {
+  paypal: PayPalConfig!
+}
+
+"Values the frontend needs instead of hard-coding them (BRD Q-01 to Q-07)."
+type StoreConfig {
+  "FR-GLB-03, BR-07"
+  currency: String!
+  defaultCountry: String!
+  defaultPhoneCode: String!
+  taxRatePercent: Decimal!
+  delivery: DeliveryConfig!
+  giftPoints: GiftPointsConfig!
+  "BR-01"
+  cancelWindowHours: Int!
+  "BR-06"
+  reviewMaxLength: Int!
+  authMethods: [AuthMethod!]!
+  allowRegistration: Boolean!
+  features: FeatureFlags!
+  """
+  Temporary (T-5.21): Pay Now confirms the order without a payment gateway and records a
+  SKIPPED payment. False once a gateway is used.
+  """
+  skipPayment: Boolean!
+  paymentGateways: PaymentGatewaysConfig!
+}
+
+# =============================================================================
+# Members – auth, users, addresses, wallet
+# =============================================================================
+
+type Role {
+  id: ID!
+  code: RoleCode!
+  name: String!
+}
+
+"A registered user. Guests have no User (BR-04)."
+type User {
+  id: ID!
+  email: String!
+  firstName: String!
+  lastName: String
+  phoneCode: String
+  phone: String
+  "Header profile icon. FR-MEM-06"
+  avatarUrl: String
+  role: Role!
+  "Badge count for the header cart icon. FR-CRT-02, FR-GLB-01"
+  cartItemCount: Int!
+  createdAt: DateTime!
+  # --- Admin only (T-11.13, FR-ADM-13) ---
+  "False: the account is deactivated; it cannot log in and its tokens stop working."
+  isActive: Boolean! @auth(requires: ADMIN)
+  lastLoginAt: DateTime @auth(requires: ADMIN)
+  "Orders placed, any status."
+  orderCount: Int! @auth(requires: ADMIN)
+  "Paid orders minus what was refunded on them (cancelled and returned orders add 0)."
+  amountSpent: Decimal! @auth(requires: ADMIN)
+  "Gift points balance."
+  pointsBalance: Int! @auth(requires: ADMIN)
+  "Saved addresses, default first."
+  addresses: [Address!]! @auth(requires: ADMIN)
+  "The account's orders, newest first."
+  orders(page: PageInput): OrderPage! @auth(requires: ADMIN)
+  "Gift points and wallet, with the points history."
+  wallet: Wallet! @auth(requires: ADMIN)
+}
+
+type AuthPayload {
+  "JWT to send as `Authorization: Bearer <token>`."
+  token: String!
+  expiresAt: DateTime!
+  user: User!
+}
+
+input RegisterInput {
+  email: String!
+  "At least 8 characters."
+  password: String!
+  firstName: String!
+  lastName: String
+  phoneCode: String
+  phone: String
+}
+
+input LoginInput {
+  email: String!
+  password: String!
+}
+
+"A saved delivery address. FR-CHK-01, FR-CHK-02"
+type Address {
+  id: ID!
+  firstName: String!
+  lastName: String
+  email: String!
+  phoneCode: String!
+  phone: String!
+  line1: String!
+  line2: String
+  city: String!
+  state: String!
+  "6-digit Indian PIN."
+  pin: String!
+  country: String!
+  isDefault: Boolean!
+}
+
+"""
+Address fields for checkout and the address book.
+Server-side validation: required fields, e-mail format, 6-digit PIN, phone digits. FR-CHK-05
+"""
+input AddressInput {
+  firstName: String!
+  lastName: String
+  email: String!
+  phoneCode: String = "+91"
+  phone: String!
+  line1: String!
+  line2: String
+  city: String!
+  state: String!
+  pin: String!
+  country: String = "India"
+  isDefault: Boolean = false
+}
+
+"Gift points and wallet money. FR-PAY-07, FR-ORD-09"
+type Wallet {
+  pointsBalance: Int!
+  "₹ value of the points balance, from config."
+  pointsValue: Decimal!
+  balance: Decimal!
+  transactions(page: PageInput): GiftPointTransactionPage!
+}
+
+type GiftPointTransaction {
+  id: ID!
+  type: GiftPointTransactionType!
+  "Positive = added, negative = spent."
+  points: Int!
+  balanceAfter: Int!
+  order: Order
+  note: String
+  createdAt: DateTime!
+}
+
+type GiftPointTransactionPage {
+  items: [GiftPointTransaction!]!
+  pageInfo: PageInfo!
+}
+
+# =============================================================================
+# Catalogue – categories, authors, publishers, books
+# =============================================================================
+
+"Sidebar category. Categories can nest (Non-Fiction → Self Help). FR-CAT-02"
+type Category {
+  id: ID!
+  name: String!
+  slug: String!
+  parent: Category
+  children: [Category!]!
+  "Number of books the current user can see in this category."
+  bookCount: Int!
+  "Sidebar order, smallest first (admin). T-11.10"
+  sortOrder: Int! @auth(requires: ADMIN)
+  "Listed in the shop's sidebar (admin). T-11.10"
+  showInSidebar: Boolean! @auth(requires: ADMIN)
+  """
+  Books tagged with this category or having it as primary category, any status, not counting
+  sub-categories (admin; a category with books cannot be deleted). T-11.10
+  """
+  ownBookCount: Int! @auth(requires: ADMIN)
+}
+
+"A writer. 'About the writer' and 'My Writers'. FR-PDP-07, FR-CAT-04"
+type Author {
+  id: ID!
+  name: String!
+  slug: String!
+  bio: String
+  "Full URL of the photo (served from /uploads on this API)."
+  photoUrl: String
+  books(sort: BookSort = NEWEST, page: PageInput): BookPage!
+  "Books by this writer, also inactive and members-only ones (admin lists). T-11.9"
+  bookCount: Int! @auth(requires: ADMIN)
+}
+
+type AuthorPage {
+  items: [Author!]!
+  pageInfo: PageInfo!
+}
+
+"A publisher (brand). FR-CAT-04"
+type Publisher {
+  id: ID!
+  name: String!
+  slug: String!
+  website: String
+  books(sort: BookSort = NEWEST, page: PageInput): BookPage!
+  "Books from this publisher, also inactive and members-only ones (admin lists). T-11.9"
+  bookCount: Int! @auth(requires: ADMIN)
+}
+
+type PublisherPage {
+  items: [Publisher!]!
+  pageInfo: PageInfo!
+}
+
+type BookFormat {
+  id: ID!
+  "paperback, hardcover, ebook"
+  code: String!
+  name: String!
+  isDigital: Boolean!
+}
+
+type Language {
+  id: ID!
+  "ISO 639-1, e.g. en"
+  code: String!
+  name: String!
+}
+
+"""
+A sellable book (one row per format). Fields cover the book card (FR-CAT-10)
+and the detail page (FR-PDP-01 to FR-PDP-09).
+"""
+type Book {
+  id: ID!
+  title: String!
+  slug: String!
+  "Card text."
+  shortDescription: String!
+  "Detail page text. FR-PDP-03"
+  description: String
+  isbn: String
+  author: Author!
+  publisher: Publisher
+  format: BookFormat!
+  "FR-PDP-05"
+  language: Language!
+  "Genre tags, e.g. Non-fiction, Self Help."
+  categories: [Category!]!
+  primaryCategory: Category
+  "Root-to-leaf path for the breadcrumb, e.g. [Non-Fiction, Self Help]. FR-PDP-02"
+  breadcrumb: [Category!]!
+  "FR-GLB-03"
+  price: Decimal!
+  inStock: Boolean!
+  "Full URL of the front cover (served from /uploads on this API)."
+  coverFrontUrl: String!
+  "Full URL of the back cover (served from /uploads on this API). FR-PDP-03"
+  coverBackUrl: String
+  publishedAt: Date
+  """
+  Tentative delivery date: today (store time zone) + delivery.estimateDays.
+  eBooks: today (available right after payment). FR-PDP-04, FR-SHP-02, BR-02
+  """
+  estimatedDeliveryDate: Date!
+  "FR-PDP-05"
+  ratingAvg: Float!
+  ratingCount: Int!
+  "e.g. 145 copies sold. FR-PDP-05"
+  copiesSold: Int!
+  "FR-PDP-08"
+  reviews(page: PageInput): ReviewPage!
+  "The current user's review, if any. Null for guests."
+  myReview: Review
+  "Related Reads: same category or author. FR-PDP-09"
+  relatedBooks(limit: Int = 6): [Book!]!
+  """
+  Up-sell: pricier alternatives. The same title in another format, or a book in the
+  same sub-category costing at most 50% more; better-rated first. FR-CAT-12
+  """
+  upsells(limit: Int = 3): [Book!]!
+  """
+  Cross-sell: frequently bought together (books in the same paid orders).
+  Empty when there is no order data for this book. FR-CAT-12
+  """
+  crossSells(limit: Int = 4): [Book!]!
+  "False for guests. FR-PDP-06"
+  isInWishlist: Boolean!
+  "Shown in the shop. Inactive books are hidden, never deleted (BR-10). Admin only. T-11.7"
+  isActive: Boolean! @auth(requires: ADMIN)
+  "Copies in stock (not used for eBooks). Admin only. T-11.7"
+  stockQty: Int! @auth(requires: ADMIN)
+  "Catalogs the book is in; they decide which roles see it (FR-CAT-05). Admin only. T-11.7"
+  catalogs: [Catalog!]! @auth(requires: ADMIN)
+}
+
+type BookPage {
+  items: [Book!]!
+  pageInfo: PageInfo!
+}
+
+"Catalogue filters. Only books the current user's role can see are returned (FR-CAT-05)."
+input BookFilter {
+  "Free-text search on title, author and publisher. FR-CAT-06"
+  search: String
+  "FR-CAT-02, FR-CAT-03"
+  categorySlug: String
+  "FR-CAT-04"
+  authorId: ID
+  "Same as authorId, by slug (writer page URLs). FR-CAT-04"
+  authorSlug: String
+  "FR-CAT-04"
+  publisherId: ID
+  "Same as publisherId, by slug. FR-CAT-04"
+  publisherSlug: String
+  "Language codes, e.g. [\"en\"]. FR-CAT-07"
+  languageCodes: [String!]
+  "Format codes, e.g. [\"paperback\", \"ebook\"]. FR-CAT-07"
+  formatCodes: [String!]
+  "FR-CAT-07"
+  minPrice: Decimal
+  "FR-CAT-07"
+  maxPrice: Decimal
+  inStockOnly: Boolean = false
+}
+
+# =============================================================================
+# Reviews & wishlist
+# =============================================================================
+
+"FR-PDP-08"
+type Review {
+  id: ID!
+  book: Book!
+  "Reviewer's display name."
+  reviewerName: String!
+  "1 to 5. BR-06"
+  rating: Int!
+  comment: String
+  createdAt: DateTime!
+  # --- Admin only (T-11.16, FR-ADM-16) ---
+  "Hidden by an admin: not on the product page and not in the book's rating."
+  isHidden: Boolean! @auth(requires: ADMIN)
+  "Who wrote it."
+  customer: User @auth(requires: ADMIN)
+}
+
+type ReviewPage {
+  items: [Review!]!
+  pageInfo: PageInfo!
+}
+
+"""
+One review per user per book. `comment` is limited to storeConfig.reviewMaxLength (100).
+FR-PDP-08, BR-06
+"""
+input ReviewInput {
+  bookId: ID!
+  rating: Int!
+  comment: String
+}
+
+"FR-WSH-01"
+type WishlistItem {
+  id: ID!
+  book: Book!
+  addedAt: DateTime!
+}
+
+# =============================================================================
+# Cart & pricing
+# =============================================================================
+
+"FR-CRT-03"
+type CartItem {
+  id: ID!
+  book: Book!
+  quantity: Int!
+  "Current book price × quantity."
+  lineTotal: Decimal!
+}
+
+"""
+The Grand Total panel, worked out by the backend from store config.
+totalAmount = subtotal + taxAmount + deliveryCharge − discountAmount − pointsValue (BR-03).
+FR-CHK-03, FR-SHP-01, FR-ORD-08, FR-ORD-09
+"""
+type PriceSummary {
+  "Price (n items)"
+  itemCount: Int!
+  subtotal: Decimal!
+  taxRatePercent: Decimal!
+  taxAmount: Decimal!
+  "0 means Free."
+  deliveryCharge: Decimal!
+  couponCode: String
+  discountAmount: Decimal!
+  pointsRedeemed: Int!
+  pointsValue: Decimal!
+  totalAmount: Decimal!
+  "Points this order will earn once paid."
+  pointsToEarn: Int!
+}
+
+type Cart {
+  id: ID!
+  items: [CartItem!]!
+  "Sum of quantities, for the header badge. FR-CRT-02"
+  itemCount: Int!
+  pricing: PriceSummary!
+}
+
+"An item from the guest cart kept in the browser, merged after login."
+input CartItemInput {
+  bookId: ID!
+  quantity: Int!
+}
+
+"Public view of a coupon."
+type Coupon {
+  code: String!
+  description: String
+  discountType: DiscountType!
+  discountValue: Decimal!
+  minOrderAmount: Decimal!
+  # --- Admin only (T-11.11, FR-ADM-12) ---
+  id: ID! @auth(requires: ADMIN)
+  "Cap on a percent discount; null for none (always null for FLAT)."
+  maxDiscount: Decimal @auth(requires: ADMIN)
+  validFrom: DateTime! @auth(requires: ADMIN)
+  "Null: no end."
+  validTo: DateTime @auth(requires: ADMIN)
+  "First valid day in the store's time zone."
+  validFromDate: Date! @auth(requires: ADMIN)
+  "Last valid day in the store's time zone; null for no end."
+  validToDate: Date @auth(requires: ADMIN)
+  "Uses in all; null for no limit."
+  usageLimit: Int @auth(requires: ADMIN)
+  perUserLimit: Int! @auth(requires: ADMIN)
+  "Confirmed orders that used it."
+  usedCount: Int! @auth(requires: ADMIN)
+  isActive: Boolean! @auth(requires: ADMIN)
+  "What a customer gets when they try it now."
+  status: AdminCouponStatus! @auth(requires: ADMIN)
+  createdAt: DateTime! @auth(requires: ADMIN)
+}
+
+type CouponPage {
+  items: [Coupon!]!
+  pageInfo: PageInfo!
+}
+
+# =============================================================================
+# Orders, payments, shipments
+# =============================================================================
+
+"The delivery address as it was when the order was placed."
+type AddressSnapshot {
+  firstName: String!
+  lastName: String
+  email: String!
+  phoneCode: String!
+  phone: String!
+  line1: String!
+  line2: String
+  city: String!
+  state: String!
+  pin: String!
+  country: String!
+}
+
+"A purchased line, copied at purchase time. FR-CNF-02"
+type OrderItem {
+  id: ID!
+  "Null if the book was later removed from the catalogue."
+  book: Book
+  title: String!
+  authorName: String!
+  formatName: String!
+  "Full URL of the cover copied at checkout (served from /uploads on this API)."
+  coverUrl: String
+  unitPrice: Decimal!
+  quantity: Int!
+  lineTotal: Decimal!
+  estimatedDeliveryDate: Date
+}
+
+"FR-PAY-05, FR-PAY-06"
+type Payment {
+  id: ID!
+  method: PaymentMethod!
+  status: PaymentStatus!
+  amount: Decimal!
+  currency: String!
+  "Gateway order ID (PayPal order ID)."
+  gatewayRef: String
+  "Gateway payment ID (PayPal capture ID), used for refunds."
+  gatewayCaptureRef: String
+  "Only the last 4 digits are ever stored (NFR-06)."
+  cardLast4: String
+  cardBrand: String
+  "Masked, e.g. ab***@okbank."
+  upiId: String
+  failureReason: String
+  paidAt: DateTime
+  refundAmount: Decimal
+  refundedAt: DateTime
+}
+
+type Shipment {
+  id: ID!
+  direction: ShipmentDirection!
+  status: ShipmentStatus!
+  carrier: String
+  trackingNumber: String
+  estimatedDeliveryDate: Date
+  "When it was marked packed. FR-ADM-05"
+  packedAt: DateTime
+  shippedAt: DateTime
+  "When it was marked out for delivery. FR-ADM-05"
+  outForDeliveryAt: DateTime
+  deliveredAt: DateTime
+  """
+  The only status adminUpdateShipment accepts next (pending → packed → shipped → out for
+  delivery → delivered), or null when there is none: delivered, cancelled, or a return
+  shipment. BR-09
+  """
+  nextStatus: ShipmentStatus
+}
+
+"FR-ORD-01, FR-ORD-03, FR-ORD-05"
+type Order {
+  id: ID!
+  "Readable number, e.g. BW-20261210-0001."
+  orderNumber: String!
+  status: OrderStatus!
+  items: [OrderItem!]!
+  shippingAddress: AddressSnapshot!
+  "Amounts copied at checkout. Payable Amount = pricing.totalAmount. FR-PAY-01"
+  pricing: PriceSummary!
+  currency: String!
+  payments: [Payment!]!
+  shipments: [Shipment!]!
+  placedAt: DateTime!
+  confirmedAt: DateTime
+  "Deadline for cancelling (confirmedAt + cancel window). BR-01"
+  cancellableUntil: DateTime
+  "True while status is CONFIRMED and now < cancellableUntil. FR-ORD-06, FR-CNF-04"
+  canCancel: Boolean!
+  cancelledAt: DateTime
+  cancelReason: String
+  "Who cancelled it (null if not cancelled). FR-ADM-06"
+  cancelledBy: OrderCanceller
+  "Who placed the order. Admin Console only (FR-ADM-04); customers get FORBIDDEN."
+  customer: User @auth(requires: ADMIN)
+  "What happened to the order, oldest first, built from its dates, payments and shipments. FR-ADM-04"
+  timeline: [OrderEvent!]!
+}
+
+type OrderPage {
+  items: [Order!]!
+  pageInfo: PageInfo!
+}
+
+enum OrderCanceller {
+  "The customer, within the cancel window (or before paying)."
+  CUSTOMER
+  "An admin, from the Admin Console. FR-ADM-06"
+  STORE
+}
+
+enum OrderEventType {
+  PLACED
+  "A payment attempt failed; note has the reason."
+  PAYMENT_FAILED
+  "Money received; note has the method and amount."
+  PAID
+  "Confirmed without payment (storeConfig.skipPayment, T-5.21)."
+  PAYMENT_SKIPPED
+  CONFIRMED
+  "The shipment was packed. FR-ADM-05"
+  PACKED
+  "note has the carrier and tracking number."
+  SHIPPED
+  "The parcel is with the delivery driver. FR-ADM-05"
+  OUT_FOR_DELIVERY
+  "For an order with only eBooks, at confirmation (no shipment); note says so."
+  DELIVERED
+  "note says who cancelled and why, e.g. 'By the store: Out of stock at the warehouse'."
+  CANCELLED
+  "note has the customer's reason."
+  RETURN_REQUESTED
+  "note has the amount."
+  REFUNDED
+}
+
+"One step in an order's history. FR-ADM-04"
+type OrderEvent {
+  type: OrderEventType!
+  at: DateTime!
+  note: String
+}
+
+# --- Admin Console: orders (T-11.3) -------------------------------------------
+
+enum AdminOrderSort {
+  "Order date, newest first (default)."
+  NEWEST
+  OLDEST
+  "Grand total, highest first."
+  TOTAL_HIGH
+  TOTAL_LOW
+}
+
+"Filters for the admin order list. All are optional and combine with AND. FR-ADM-04"
+input AdminOrderFilter {
+  status: OrderStatus
+  "First order date to include (store time zone)."
+  from: Date
+  "Last order date to include (store time zone)."
+  to: Date
+  "Part of the order number, or the customer's name, e-mail or phone."
+  search: String
+}
+
+# --- Admin Console: books (T-11.7) --------------------------------------------
+
+enum AdminBookStatus {
+  "Shown in the shop."
+  ACTIVE
+  "Hidden from the shop (BR-10)."
+  INACTIVE
+}
+
+enum AdminBookSort {
+  "Most recently added first (default)."
+  NEWEST
+  "Title A to Z."
+  TITLE
+  TITLE_DESC
+  PRICE_LOW
+  PRICE_HIGH
+  STOCK_LOW
+  STOCK_HIGH
+  SOLD_HIGH
+  SOLD_LOW
+}
+
+"Filters for the admin book list. All are optional and combine with AND. FR-ADM-07"
+input AdminBookFilter {
+  "Part of the title, slug, writer, publisher or ISBN."
+  search: String
+  "Null: active and inactive books."
+  status: AdminBookStatus
+  "e.g. paperback, hardcover, ebook."
+  formatCode: String
+  "Printed books low on stock or out of stock (eBooks have no stock). T-11.8, FR-ADM-09"
+  stock: AdminBookStock
+}
+
+enum AdminBookStock {
+  "Printed books with stockQty at or below AdminConsole.lowStockThreshold (0 included)."
+  LOW
+  "Printed books with stockQty 0."
+  OUT
+}
+
+"""
+Every field of the admin book form (FR-ADM-07). Rules (BAD_USER_INPUT with fieldErrors
+per field, e.g. "input.price"): title 1–255; slug lower-case words with dashes and unique
+(left empty on create: made from the title, with -2, -3, ... when taken; left empty on
+update: unchanged); short description 1–300; ISBN-10 or ISBN-13 with a valid check digit
+and unique; writer, publisher, format, language, categories and catalogs must exist;
+1–10 categories, and the primary category must be one of them; price > 0; stock ≥ 0;
+front cover required. Covers are paths from POST /uploads?kind=cover (or the book's
+current cover URL), and the file must exist.
+"""
+input AdminBookInput {
+  title: String!
+  slug: String
+  shortDescription: String!
+  description: String
+  isbn: String
+  authorId: ID!
+  publisherId: ID
+  "paperback, hardcover or ebook."
+  formatCode: String!
+  "ISO 639-1, e.g. en."
+  languageCode: String!
+  "Genre tags."
+  categoryIds: [ID!]!
+  "Must be one of categoryIds (breadcrumb)."
+  primaryCategoryId: ID!
+  price: Decimal!
+  stockQty: Int!
+  publishedAt: Date
+  "Path from POST /uploads?kind=cover, e.g. /uploads/covers/<uuid>.jpg, or the current coverFrontUrl."
+  coverFront: String!
+  "Same as coverFront; null removes the back cover."
+  coverBack: String
+  "At least one. The catalogs' roles decide who sees the book in the shop (FR-CAT-05)."
+  catalogIds: [ID!]!
+}
+
+"Choices for the admin book form that the shop's queries do not list in full. T-11.7"
+type AdminBookOptions {
+  "Every writer, by name (the shop lists only writers with visible books)."
+  authors: [Author!]!
+  "Every publisher, by name."
+  publishers: [Publisher!]!
+  "Catalogs of the active store, by name."
+  catalogs: [Catalog!]!
+}
+
+"""
+Creates a PENDING_PAYMENT order from the current cart. FR-ORD-01, FR-CHK-01
+Give exactly one of `addressId` (saved address) or `address` (new address).
+"""
+input CheckoutInput {
+  addressId: ID
+  address: AddressInput
+  "Save a new address to the address book."
+  saveAddress: Boolean = false
+}
+
+"""
+Pay for a PENDING_PAYMENT or PAYMENT_FAILED order. Online payment is not available yet:
+PayPal and Razorpay are planned, and their details (e.g. the gateway's order and payment IDs)
+will be added here with them. FR-PAY-04
+"""
+input PaymentInput {
+  orderId: ID!
+}
+
+"""
+Result of a payment attempt. On success the order is CONFIRMED, points are earned and the
+bought books are removed from the cart; the confirmation screen uses `order.items`. FR-PAY-05, FR-ORD-05, FR-CNF-01
+"""
+type PaymentResult {
+  success: Boolean!
+  payment: Payment!
+  order: Order!
+  "Shown on failure, e.g. 'Payment declined'."
+  message: String
+}
+
+# =============================================================================
+# Admin Console (Phase 11, BRD §7.13). Every admin field is @auth(requires: ADMIN):
+# guests get UNAUTHENTICATED, customers FORBIDDEN.
+# =============================================================================
+
+"Start-up data for the Admin Console. T-11.1"
+type AdminConsole {
+  "The signed-in admin (checked on the server, not only from the token in the browser)."
+  admin: User!
+  "Name of the active store, shown in the console's top bar."
+  storeName: String!
+  "Printed books with this many copies or fewer are low on stock (inventory.lowStockThreshold). FR-ADM-09"
+  lowStockThreshold: Int!
+}
+
+# --- Admin Console: categories (T-11.10) ---------------------------------------
+
+"""
+Category form (FR-ADM-11). Rules (BAD_USER_INPUT with fieldErrors, e.g. "input.parentId"):
+name 1–100 and unique among its siblings (case ignored); slug lower-case words with dashes,
+at most 100 and unique (left empty on create: made from the name, with -2, -3, ... when
+taken; left empty on update: unchanged); parent must exist and must not be the category
+itself or one of its sub-categories, and at most 5 levels deep; sortOrder 0–9,999 (left
+empty on create: after every other category).
+"""
+input AdminCategoryInput {
+  name: String!
+  slug: String
+  "Null: a top-level category."
+  parentId: ID
+  sortOrder: Int
+  showInSidebar: Boolean!
+}
+
+# --- Admin Console: coupons (T-11.11) ------------------------------------------
+
+enum AdminCouponStatus {
+  "Active and usable now."
+  ACTIVE
+  "Active, but its first day has not come yet."
+  SCHEDULED
+  "Active, but its last day has passed."
+  EXPIRED
+  "Active, but usedCount reached usageLimit."
+  USED_UP
+  "Deactivated by an admin: refused at checkout (BR-10)."
+  INACTIVE
+}
+
+enum AdminCouponSort {
+  "Most recently added first (default)."
+  NEWEST
+  CODE
+  CODE_DESC
+  USED_HIGH
+  USED_LOW
+}
+
+input AdminCouponFilter {
+  "Part of the code or description."
+  search: String
+  status: AdminCouponStatus
+}
+
+"""
+Coupon form (FR-ADM-12). Rules (BAD_USER_INPUT with fieldErrors, e.g. "input.validTo"):
+code 3–30 letters, numbers, dashes or underscores, saved upper case and unique (case
+ignored); description at most 255; discountValue > 0, and 1–100 for PERCENT; maxDiscount
+(PERCENT only, ignored for FLAT) > 0; minOrderAmount ≥ 0 (empty: 0); validTo on or after
+validFrom (whole days in the store's time zone; empty validTo: no end); usageLimit ≥ 1 (empty:
+no limit, and not below usedCount on update); perUserLimit ≥ 1 and not above usageLimit.
+"""
+input AdminCouponInput {
+  code: String!
+  description: String
+  discountType: DiscountType!
+  discountValue: Decimal!
+  maxDiscount: Decimal
+  minOrderAmount: Decimal
+  validFrom: Date!
+  validTo: Date
+  usageLimit: Int
+  perUserLimit: Int = 1
+}
+
+# --- Admin Console: dashboard (T-11.12) ----------------------------------------
+
+type OrderStatusCount {
+  status: OrderStatus!
+  count: Int!
+}
+
+"Copies of one book sold this month."
+type BookSales {
+  "Any status (null if the book no longer exists)."
+  book: Book
+  "Title copied on the orders."
+  title: String!
+  copies: Int!
+  "Sum of the order lines (₹)."
+  revenue: Decimal!
+}
+
+"""
+Admin home page (FR-ADM-03). Days and months are in the store's time zone. Each count with a
+list behind it uses that list's own filter, so the numbers match: ordersToday = adminOrders
+from/to today; ordersToShip = status CONFIRMED; lowStockCount = adminBooks stock LOW;
+newCustomersThisMonth = adminCustomers role CUSTOMER, joinedFrom monthStart.
+"""
+type AdminDashboard {
+  "Today in the store's time zone."
+  today: Date!
+  "First day of this month in the store's time zone."
+  monthStart: Date!
+  "Orders placed today, any status."
+  ordersToday: Int!
+  """
+  Orders confirmed (paid) this month, also those shipped, delivered, returned or cancelled
+  later, minus what was refunded on them.
+  """
+  revenueThisMonth: Decimal!
+  "Paid orders not shipped yet (status CONFIRMED)."
+  ordersToShip: Int!
+  "Printed books (any status) at or below lowStockThreshold."
+  lowStockCount: Int!
+  lowStockThreshold: Int!
+  "Customer accounts made this month."
+  newCustomersThisMonth: Int!
+  "Every order status with its count, zeros included, all time."
+  ordersByStatus: [OrderStatusCount!]!
+  "The 5 most recently placed orders."
+  latestOrders: [Order!]!
+  """
+  Up to 5 books with the most copies in orders confirmed this month and still sold (not
+  cancelled, returned or refunded). Only books with sales.
+  """
+  topBooksThisMonth: [BookSales!]!
+}
+
+# --- Admin Console: customers (T-11.13) -----------------------------------------
+
+enum AdminUserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum AdminCustomerSort {
+  "Joined most recently first (default)."
+  NEWEST
+  OLDEST
+  NAME
+  NAME_DESC
+  ORDERS_HIGH
+  ORDERS_LOW
+  SPENT_HIGH
+  SPENT_LOW
+  POINTS_HIGH
+  POINTS_LOW
+}
+
+input AdminCustomerFilter {
+  "Part of the name, e-mail or phone."
+  search: String
+  "CUSTOMER or ADMIN; empty: both."
+  role: RoleCode
+  status: AdminUserStatus
+  "Joined on or after this day (store time zone)."
+  joinedFrom: Date
+  "Joined on or before this day (store time zone)."
+  joinedTo: Date
+}
+
+type UserPage {
+  items: [User!]!
+  pageInfo: PageInfo!
+}
+
+# --- Admin Console: settings (T-11.14) ------------------------------------------
+
+"""
+Store settings for the read-only Settings page (FR-ADM-14, BRD §17.1). They come from the
+config file on the server and change only there (restart the backend after editing it).
+"""
+type AdminStoreSettings {
+  "Path of the config file in the repository."
+  configFile: String!
+  "Time zone for days and months (orders by date, dashboard, coupons)."
+  timezone: String!
+  "inventory.lowStockThreshold. FR-ADM-09"
+  lowStockThreshold: Int!
+  "Every other value, as the shop reads it."
+  store: StoreConfig!
+}
+
+enum ReportGroup {
+  DAY
+  MONTH
+}
+
+"One day or month of the sales report. FR-ADM-18"
+type SalesPeriod {
+  "First day of the period (YYYY-MM-DD); for a month, the 1st even when the range starts later."
+  start: Date!
+  "Orders paid in the period (whatever happened to them later)."
+  orders: Int!
+  "What those orders were paid (₹)."
+  sales: Decimal!
+  "Refunded on those orders so far (₹)."
+  refunds: Decimal!
+  "sales − refunds: the money the store keeps, as on the dashboard (₹)."
+  revenue: Decimal!
+}
+
+type SalesTotals {
+  orders: Int!
+  sales: Decimal!
+  refunds: Decimal!
+  revenue: Decimal!
+}
+
+"""
+Sales report (T-11.18, FR-ADM-18) for whole days in the store's time zone. Orders count on
+the day they were paid; refunds count on their order's paid day, so a cancelled or returned
+order adds 0 revenue. Every day or month of the range has a row, also without orders.
+Bestsellers: copies in the range's paid orders that are still sold (not cancelled, returned
+or refunded; the shop's Bestsellers rule), most copies first.
+"""
+type SalesReport {
+  from: Date!
+  to: Date!
+  groupBy: ReportGroup!
+  timezone: String!
+  periods: [SalesPeriod!]!
+  totals: SalesTotals!
+  bestsellers: [BookSales!]!
+}
+
+# --- Admin Console: reviews (T-11.16) -------------------------------------------
+
+enum AdminReviewStatus {
+  VISIBLE
+  HIDDEN
+}
+
+enum AdminReviewSort {
+  "Newest first (default)."
+  NEWEST
+  OLDEST
+  RATING_HIGH
+  RATING_LOW
+}
+
+input AdminReviewFilter {
+  "Part of the book title, the customer's name or e-mail, or the review text."
+  search: String
+  "1 to 5 stars."
+  rating: Int
+  status: AdminReviewStatus
+}
+
+# --- Admin Console: writers and publishers (T-11.9) ----------------------------
+
+enum AdminBrandSort {
+  "Name A to Z (default)."
+  NAME
+  NAME_DESC
+  "Most books first."
+  BOOKS_HIGH
+  BOOKS_LOW
+}
+
+"""
+Writer form (FR-ADM-10). Rules (BAD_USER_INPUT with fieldErrors, e.g. "input.name"): name
+1–150; slug lower-case words with dashes, at most 150 and unique among writers (left empty
+on create: made from the name, with -2, -3, ... when taken; left empty on update:
+unchanged); bio at most 5,000. photo is a path from POST /uploads?kind=author (or the
+current photoUrl) and the file must exist; empty or null removes the photo.
+"""
+input AdminAuthorInput {
+  name: String!
+  slug: String
+  bio: String
+  photo: String
+}
+
+"""
+Publisher form (FR-ADM-10). Rules: name 1–150 and unique (case ignored); slug as for writers;
+website an http(s) address of at most 255 characters ("example.com" is saved as
+"https://example.com"); empty or null removes it.
+"""
+input AdminPublisherInput {
+  name: String!
+  slug: String
+  website: String
+}
+
+# =============================================================================
+# Store administration (P2, behind features.storeAdmin)
+# =============================================================================
+
+type Store {
+  id: ID!
+  name: String!
+  slug: String!
+  """
+  Only active stores count: their catalogs decide what the shop shows (FR-CAT-05), their
+  policies are public and the book form lists their catalogs. T-11.17
+  """
+  isActive: Boolean!
+  catalogs: [Catalog!]!
+  policies: [StorePolicy!]!
+}
+
+type Catalog {
+  id: ID!
+  name: String!
+  slug: String!
+  isActive: Boolean!
+  "Roles that can see this catalog's books. FR-CAT-05"
+  visibleTo: [Role!]!
+  bookCount: Int!
+  # --- Admin only (T-11.17, FR-ADM-17) ---
+  "The store the catalog belongs to."
+  store: Store! @auth(requires: ADMIN)
+  "The catalog's books, any status, by title."
+  books: [Book!]! @auth(requires: ADMIN)
+}
+
+"Policy text for the footer and help pages. FR-STR-03"
+type StorePolicy {
+  id: ID!
+  type: PolicyType!
+  title: String!
+  content: String!
+  "Hidden policies are not in storePolicies. Admin only. T-11.17"
+  isActive: Boolean! @auth(requires: ADMIN)
+}
+
+input CreateStoreInput {
+  name: String!
+  slug: String!
+}
+
+input CreateCatalogInput {
+  storeId: ID!
+  name: String!
+  slug: String!
+  visibleTo: [RoleCode!]!
+  bookIds: [ID!]
+}
+
+"""
+Store edit (T-11.17, FR-ADM-17): name 1–150, slug lower-case words with dashes and unique.
+The last active store cannot be turned off (BAD_USER_INPUT on input.isActive).
+"""
+input UpdateStoreInput {
+  name: String!
+  slug: String!
+  isActive: Boolean!
+}
+
+"""
+Catalog edit (T-11.17, FR-ADM-17, FR-CAT-05). Replaces everything: visibleTo (at least one
+role) and bookIds (up to 1,000; every ID a book) are the full new lists. Slug unique in the
+store. The shop follows at once.
+"""
+input UpdateCatalogInput {
+  name: String!
+  slug: String!
+  isActive: Boolean!
+  visibleTo: [RoleCode!]!
+  bookIds: [ID!]!
+}
+
+input StorePolicyInput {
+  storeId: ID!
+  type: PolicyType!
+  title: String!
+  content: String!
+}
+
+# =============================================================================
+# Queries
+# =============================================================================
+
+type Query {
+  "Liveness check, also used by Docker healthchecks."
+  health: Health!
+
+  "Public store settings (tax, delivery, gift points, payment methods, ...). BRD §17.1"
+  storeConfig: StoreConfig!
+
+  "Policy texts for the footer. FR-GLB-02, FR-STR-03"
+  storePolicies: [StorePolicy!]!
+
+  # --- Members ---------------------------------------------------------------
+
+  "The logged-in user. FR-MEM-02"
+  me: User @auth
+  "Saved addresses. FR-CHK-01"
+  addresses: [Address!]! @auth
+  "Gift points and wallet. FR-PAY-07, FR-ORD-09"
+  wallet: Wallet! @auth
+
+  # --- Catalogue (guests allowed, FR-MEM-03) ----------------------------------
+
+  "Sidebar categories, in display order. FR-CAT-02"
+  categories(sidebarOnly: Boolean = true): [Category!]!
+  category(slug: String!): Category
+
+  "Catalogue listing with search, filters and sort. FR-CAT-01, FR-CAT-03, FR-CAT-06, FR-CAT-07, FR-CAT-08"
+  books(filter: BookFilter, sort: BookSort = RELEVANCE, page: PageInput): BookPage!
+  "Book detail page. FR-PDP-01"
+  book(id: ID, slug: String): Book
+
+  """
+  Recommended for You: based on the user's order history (BR-05).
+  Guests get popular books instead. FR-CAT-09, FR-CAT-11
+  """
+  recommendedBooks(limit: Int = 6): [Book!]!
+  "Bestsellers this Month: most copies sold in confirmed orders this month. FR-CAT-09"
+  bestsellersThisMonth(limit: Int = 6): [Book!]!
+  "New Launches: most recently published. FR-CAT-09"
+  newLaunches(limit: Int = 6): [Book!]!
+
+  "Writers for 'My Writers' and brand browsing. FR-CAT-04"
+  authors(search: String, page: PageInput): AuthorPage!
+  author(id: ID, slug: String): Author
+  "Publishers for brand browsing. FR-CAT-04"
+  publishers(search: String, page: PageInput): PublisherPage!
+  publisher(id: ID, slug: String): Publisher
+
+  "Options for the Language filter. FR-CAT-07"
+  languages: [Language!]!
+  "Options for the Format filter. FR-CAT-07"
+  bookFormats: [BookFormat!]!
+
+  # --- Cart & wishlist ---------------------------------------------------------
+
+  "The user's cart with live pricing. FR-CRT-03, FR-CHK-03"
+  cart: Cart! @auth
+  """
+  Suggestions for the cart page: cross-sells and up-sells of the cart books
+  (alternating), then picks from order history. Books already bought or in the
+  cart are left out. FR-CRT-04, FR-CAT-12
+  """
+  cartRecommendations(limit: Int = 6): [Book!]! @auth
+  "My Wishlist. FR-WSH-01"
+  wishlist: [WishlistItem!]! @auth
+
+  # --- Orders ------------------------------------------------------------------
+
+  "My Orders, newest first. FR-ORD-03"
+  orders(status: OrderStatus, page: PageInput): OrderPage! @auth
+  "One of the user's orders, e.g. for the confirmation screen. FR-CNF-01"
+  order(id: ID!): Order @auth
+  "Check a coupon before applying it. FR-ORD-08"
+  validateCoupon(code: String!): Coupon @auth
+
+  # --- Admin Console (Phase 11) ----------------------------------------------
+
+  "Opens the Admin Console: admins only (customers get FORBIDDEN). FR-ADM-01, FR-ADM-02"
+  adminConsole: AdminConsole! @auth(requires: ADMIN)
+  "Every customer's orders, newest first by default. FR-ADM-04"
+  adminOrders(filter: AdminOrderFilter, sort: AdminOrderSort = NEWEST, page: PageInput): OrderPage!
+    @auth(requires: ADMIN)
+  "Any customer's order, or null if there is none with this ID. FR-ADM-04"
+  adminOrder(id: ID!): Order @auth(requires: ADMIN)
+  "Every book, also inactive and members-only ones; newest first by default. FR-ADM-07"
+  adminBooks(filter: AdminBookFilter, sort: AdminBookSort = NEWEST, page: PageInput): BookPage!
+    @auth(requires: ADMIN)
+  "Any book by ID, also inactive or members-only; null if there is none. FR-ADM-07"
+  adminBook(id: ID!): Book @auth(requires: ADMIN)
+  "Writers, publishers and catalogs for the book form. FR-ADM-07"
+  adminBookOptions: AdminBookOptions! @auth(requires: ADMIN)
+  "Every writer, also those without books in the shop; search on name or slug. FR-ADM-10"
+  adminAuthors(search: String, sort: AdminBrandSort = NAME, page: PageInput): AuthorPage!
+    @auth(requires: ADMIN)
+  "Any writer by ID, or null. FR-ADM-10"
+  adminAuthor(id: ID!): Author @auth(requires: ADMIN)
+  "Every publisher; search on name or slug. FR-ADM-10"
+  adminPublishers(search: String, sort: AdminBrandSort = NAME, page: PageInput): PublisherPage!
+    @auth(requires: ADMIN)
+  "Any publisher by ID, or null. FR-ADM-10"
+  adminPublisher(id: ID!): Publisher @auth(requires: ADMIN)
+  "Every category (also those hidden from the sidebar), by sortOrder then name. FR-ADM-11"
+  adminCategories: [Category!]! @auth(requires: ADMIN)
+  "Every coupon, also inactive and expired ones; newest first by default. FR-ADM-12"
+  adminCoupons(
+    filter: AdminCouponFilter
+    sort: AdminCouponSort = NEWEST
+    page: PageInput
+  ): CouponPage! @auth(requires: ADMIN)
+  "Any coupon by ID, or null. FR-ADM-12"
+  adminCoupon(id: ID!): Coupon @auth(requires: ADMIN)
+  "Figures for the admin home page. FR-ADM-03"
+  adminDashboard: AdminDashboard! @auth(requires: ADMIN)
+  """
+  Accounts (customers and admins) with their orders, amount spent and gift points; search on
+  name, e-mail or phone; newest first by default. FR-ADM-13
+  """
+  adminCustomers(
+    filter: AdminCustomerFilter
+    sort: AdminCustomerSort = NEWEST
+    page: PageInput
+  ): UserPage! @auth(requires: ADMIN)
+  "Any account by ID, or null. FR-ADM-13"
+  adminCustomer(id: ID!): User @auth(requires: ADMIN)
+  """
+  Sales per day or month and bestsellers for a range (T-11.18, FR-ADM-18). Without days: the
+  1st of this month to today (store time zone); without from: the 1st of to's month. Rules
+  (BAD_USER_INPUT on "to"): to on or after from; DAY at most 366 days, MONTH at most 120
+  months. bestsellers: how many books, 1–50 (default 10).
+  """
+  adminSalesReport(
+    from: Date
+    to: Date
+    groupBy: ReportGroup = DAY
+    bestsellers: Int = 10
+  ): SalesReport! @auth(requires: ADMIN)
+  "Store settings from the config file, read-only. FR-ADM-14"
+  adminStoreSettings: AdminStoreSettings! @auth(requires: ADMIN)
+  "Every review, also hidden ones; newest first by default. FR-ADM-16"
+  adminReviews(
+    filter: AdminReviewFilter
+    sort: AdminReviewSort = NEWEST
+    page: PageInput
+  ): ReviewPage! @auth(requires: ADMIN)
+
+  # --- Store administration (P2) ---------------------------------------------
+
+  "FR-STR-01"
+  stores: [Store!]! @auth(requires: ADMIN)
+  "One store, or null. T-11.17"
+  store(id: ID!): Store @auth(requires: ADMIN)
+  "One catalog, or null. T-11.17"
+  catalog(id: ID!): Catalog @auth(requires: ADMIN)
+}
+
+# =============================================================================
+# Mutations
+# =============================================================================
+
+type Mutation {
+  # --- Auth --------------------------------------------------------------------
+
+  "Create an account (if storeConfig.allowRegistration) and log in. FR-MEM-01"
+  register(input: RegisterInput!): AuthPayload!
+  "Log in with e-mail and password. FR-MEM-01, FR-MEM-02"
+  login(input: LoginInput!): AuthPayload!
+  "Log out. The client discards the token. FR-MEM-04"
+  logout: Boolean! @auth
+
+  # --- Addresses ---------------------------------------------------------------
+
+  "FR-CHK-01, FR-CHK-02, FR-CHK-05"
+  createAddress(input: AddressInput!): Address! @auth
+  updateAddress(id: ID!, input: AddressInput!): Address! @auth
+  deleteAddress(id: ID!): Boolean! @auth
+  setDefaultAddress(id: ID!): Address! @auth
+
+  # --- Cart --------------------------------------------------------------------
+
+  "Add a book (or more copies of it). FR-CRT-01, FR-PDP-06"
+  addToCart(bookId: ID!, quantity: Int = 1): Cart! @auth
+  "Change quantity with the stepper. 0 removes the item. FR-ORD-02"
+  updateCartItem(itemId: ID!, quantity: Int!): Cart! @auth
+  removeCartItem(itemId: ID!): Cart! @auth
+  clearCart: Cart! @auth
+  "Merge the guest cart from the browser after login."
+  mergeGuestCart(items: [CartItemInput!]!): Cart! @auth
+  "Apply a coupon; pricing.discountAmount updates. FR-ORD-08"
+  applyCoupon(code: String!): Cart! @auth
+  removeCoupon: Cart! @auth
+  """
+  Set how many gift points to use. Limited by the wallet balance and
+  giftPoints.maxRedeemPercent. FR-ORD-09
+  """
+  setPointsToRedeem(points: Int!): Cart! @auth
+
+  # --- Wishlist ----------------------------------------------------------------
+
+  "FR-WSH-01, FR-PDP-06"
+  addToWishlist(bookId: ID!): WishlistItem! @auth
+  removeFromWishlist(bookId: ID!): Boolean! @auth
+  moveWishlistItemToCart(bookId: ID!): Cart! @auth
+
+  # --- Reviews -----------------------------------------------------------------
+
+  "FR-PDP-08, BR-06"
+  addReview(input: ReviewInput!): Review! @auth
+
+  # --- Checkout, payment, orders -------------------------------------------------
+
+  """
+  Create a PENDING_PAYMENT order from the cart with a delivery address. Stock is checked
+  (OUT_OF_STOCK) but taken only on payment; the cart is kept until then. FR-ORD-01, FR-CHK-01, FR-CHK-04
+  """
+  checkout(input: CheckoutInput!): Order! @auth
+  """
+  Pay for an order. With storeConfig.skipPayment on (T-5.21) it confirms the order at once
+  and records a SKIPPED payment; otherwise FEATURE_DISABLED until a gateway (PayPal,
+  Razorpay; optional) is added. FR-PAY-04, FR-PAY-05, FR-ORD-05
+  """
+  payOrder(input: PaymentInput!): PaymentResult! @auth
+  """
+  Cancel within the cancel window (default 48 h). Refunds the payment, puts stock and the
+  coupon back and reverses gift points; fails with CANCEL_WINDOW_EXPIRED afterwards or once
+  shipped. Unpaid orders can always be cancelled.
+  FR-ORD-06, FR-CNF-04, FR-PAY-06, BR-01, BR-08
+  """
+  cancelOrder(orderId: ID!, reason: String): Order! @auth
+  "Buy It Again: add the order's books back to the cart. FR-ORD-04"
+  buyAgain(orderId: ID!): Cart! @auth
+  """
+  Return a DELIVERED order with printed books (P2, needs features.returns): refund, stock and
+  points put back, and a RETURN shipment. FR-ORD-07, FR-SHP-03, BR-08
+  """
+  requestReturn(orderId: ID!, reason: String!): Order! @auth
+
+  # --- Admin Console (Phase 11) ----------------------------------------------
+
+  """
+  Cancel any order that has not shipped (FR-ADM-06): unpaid or CONFIRMED, also after the
+  customer's cancel window. Undoes it like the customer cancel (BR-08: refund, stock,
+  coupon, gift points) and cancels a pending or packed shipment. The reason (1–255
+  characters) is stored and shown on the order; cancelledBy becomes STORE. Shipped,
+  delivered or already closed orders: ORDER_STATUS_INVALID.
+  """
+  adminCancelOrder(orderId: ID!, reason: String!): Order! @auth(requires: ADMIN)
+  """
+  Move a delivery shipment one step forward (FR-ADM-05, BR-09): PACKED → SHIPPED (needs a
+  carrier and tracking number, given now or earlier) → OUT_FOR_DELIVERY → DELIVERED. Any
+  other status, a cancelled order or a return shipment: ORDER_STATUS_INVALID. SHIPPED sets
+  shippedAt and the order to SHIPPED (customers can no longer cancel); DELIVERED sets
+  deliveredAt and the order to DELIVERED. Returns the order.
+  """
+  adminUpdateShipment(
+    shipmentId: ID!
+    status: ShipmentStatus!
+    carrier: String
+    trackingNumber: String
+  ): Order! @auth(requires: ADMIN)
+  """
+  Add a book (FR-ADM-07). It is active at once: it shows in the shop for the roles of its
+  catalogs. Rules: AdminBookInput.
+  """
+  adminCreateBook(input: AdminBookInput!): Book! @auth(requires: ADMIN)
+  """
+  Change every field of a book (FR-ADM-07). Past orders keep their copied title, price and
+  cover (BR-11). Unknown ID: NOT_FOUND. Rules: AdminBookInput.
+  """
+  adminUpdateBook(id: ID!, input: AdminBookInput!): Book! @auth(requires: ADMIN)
+  """
+  Show (true) or hide (false) a book in the shop. Hidden books leave the catalogue, search,
+  carts and wishlists; past orders do not change (BR-10). Unknown ID: NOT_FOUND.
+  """
+  adminSetBookActive(id: ID!, active: Boolean!): Book! @auth(requires: ADMIN)
+  """
+  Set the copies in stock straight from the book list (FR-ADM-09): a whole number 0–1,000,000
+  (BAD_USER_INPUT on "stockQty"). eBooks keep their value but ignore it. Unknown ID: NOT_FOUND.
+  """
+  adminSetBookStock(id: ID!, stockQty: Int!): Book! @auth(requires: ADMIN)
+  "Add a writer (FR-ADM-10). Rules: AdminAuthorInput."
+  adminCreateAuthor(input: AdminAuthorInput!): Author! @auth(requires: ADMIN)
+  "Edit a writer; the books follow (orders keep their copied name, BR-11). Unknown ID: NOT_FOUND."
+  adminUpdateAuthor(id: ID!, input: AdminAuthorInput!): Author! @auth(requires: ADMIN)
+  """
+  Delete a writer that no book uses, also no inactive one (BR-10); otherwise IN_USE with the
+  number of books in the message and in extensions.bookCount. Unknown ID: NOT_FOUND. Returns the ID.
+  """
+  adminDeleteAuthor(id: ID!): ID! @auth(requires: ADMIN)
+  "Add a publisher (FR-ADM-10). Rules: AdminPublisherInput."
+  adminCreatePublisher(input: AdminPublisherInput!): Publisher! @auth(requires: ADMIN)
+  "Edit a publisher. Unknown ID: NOT_FOUND."
+  adminUpdatePublisher(id: ID!, input: AdminPublisherInput!): Publisher! @auth(requires: ADMIN)
+  "Delete a publisher that no book uses (else IN_USE, as for writers). Returns the ID."
+  adminDeletePublisher(id: ID!): ID! @auth(requires: ADMIN)
+  "Add a category (FR-ADM-11). The shop's sidebar and breadcrumbs show it at once. Rules: AdminCategoryInput."
+  adminCreateCategory(input: AdminCategoryInput!): Category! @auth(requires: ADMIN)
+  "Edit or move a category. Unknown ID: NOT_FOUND. Rules: AdminCategoryInput."
+  adminUpdateCategory(id: ID!, input: AdminCategoryInput!): Category! @auth(requires: ADMIN)
+  """
+  Delete a category that has no sub-categories and no books (tagged or primary, also
+  inactive ones; BR-10); otherwise IN_USE with extensions.bookCount and childCount.
+  Unknown ID: NOT_FOUND. Returns the ID.
+  """
+  adminDeleteCategory(id: ID!): ID! @auth(requires: ADMIN)
+  "Add a coupon (FR-ADM-12), active at once. Rules: AdminCouponInput."
+  adminCreateCoupon(input: AdminCouponInput!): Coupon! @auth(requires: ADMIN)
+  "Edit a coupon. Past orders keep their copied code and discount (BR-10). Unknown ID: NOT_FOUND."
+  adminUpdateCoupon(id: ID!, input: AdminCouponInput!): Coupon! @auth(requires: ADMIN)
+  """
+  Activate or deactivate a coupon (coupons are never deleted, BR-10). A deactivated coupon
+  cannot be applied, and a cart that has it loses the discount, so checkout refuses it;
+  past orders keep their discount. Unknown ID: NOT_FOUND.
+  """
+  adminSetCouponActive(id: ID!, active: Boolean!): Coupon! @auth(requires: ADMIN)
+  """
+  Deactivate or reactivate an account (FR-ADM-13). A deactivated user cannot log in and their
+  token stops working at once; orders and points stay. An admin cannot deactivate their own
+  account (BAD_USER_INPUT). Unknown ID: NOT_FOUND.
+  """
+  adminSetUserActive(id: ID!, active: Boolean!): User! @auth(requires: ADMIN)
+  """
+  Add (points > 0) or remove (points < 0) gift points with a reason (FR-ADM-15). Writes an
+  ADJUSTMENT ledger entry with the reason as its note; it shows in the customer's wallet
+  history. The balance never goes below 0 (BAD_USER_INPUT on points). Rules: points a whole
+  number, not 0, at most 100,000 either way; reason 1–200 characters. Unknown user: NOT_FOUND.
+  Returns the account.
+  """
+  adminAdjustPoints(userId: ID!, points: Int!, reason: String!): User! @auth(requires: ADMIN)
+  """
+  Hide or show a review (FR-ADM-16, BR-06). A hidden review leaves the product page and the
+  book's ratingAvg and ratingCount are recounted from the visible reviews. Its writer still
+  cannot add a second review of the book. Unknown ID: NOT_FOUND.
+  """
+  adminSetReviewHidden(id: ID!, hidden: Boolean!): Review! @auth(requires: ADMIN)
+
+  # --- Store administration (P2, needs features.storeAdmin) -------------------
+
+  "FR-STR-01"
+  createStore(input: CreateStoreInput!): Store! @auth(requires: ADMIN)
+  "FR-STR-02, FR-CAT-05"
+  createCatalog(input: CreateCatalogInput!): Catalog! @auth(requires: ADMIN)
+  "FR-STR-03"
+  upsertStorePolicy(input: StorePolicyInput!): StorePolicy! @auth(requires: ADMIN)
+  "Edit a store; rules: UpdateStoreInput. Unknown ID: NOT_FOUND. T-11.17, FR-ADM-17"
+  updateStore(id: ID!, input: UpdateStoreInput!): Store! @auth(requires: ADMIN)
+  "Edit a catalog with its roles and books; rules: UpdateCatalogInput. T-11.17, FR-CAT-05"
+  updateCatalog(id: ID!, input: UpdateCatalogInput!): Catalog! @auth(requires: ADMIN)
+  "Hide (false) or show (true) a policy in storePolicies. Unknown ID: NOT_FOUND. T-11.17"
+  setStorePolicyActive(id: ID!, active: Boolean!): StorePolicy! @auth(requires: ADMIN)
+}
